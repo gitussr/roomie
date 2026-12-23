@@ -10,6 +10,9 @@ public enum SoundEffect
     TransferFinished,
     TransferFailed,
     PairingRequest,
+
+    /// <summary>Repeated for as long as the call rings.</summary>
+    IncomingCall,
 }
 
 /// <summary>
@@ -46,6 +49,7 @@ public static class SoundBank
             SoundEffect.TransferFinished => [new(0, G5, 150), new(110, C6, 150), new(220, E6, 340)],
             SoundEffect.TransferFailed => [new(0, E4, 240), new(190, C4, 400)],
             SoundEffect.PairingRequest => [new(0, D5, 130), new(120, A5, 170), new(340, D5, 130), new(460, A5, 240)],
+            SoundEffect.IncomingCall => [new(0, C5, 220), new(0, E5, 220), new(200, G5, 220), new(400, C5, 220), new(400, E5, 220), new(600, G5, 380)],
             _ => throw new ArgumentOutOfRangeException(nameof(effect)),
         };
 

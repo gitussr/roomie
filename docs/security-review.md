@@ -16,6 +16,8 @@ Roomie doesn't claim OWASP ASVS compliance. ASVS is written for web apps and API
 | A paired device that misbehaves | Send anything allowed | Size and format limits, safe file names, explicit file acceptance, and no remote choice of paths |
 | A former group member | Claim to still be a member | Owner-signed membership with version checks |
 
+**Since 0.17.0, not covered by the review below:** voice and video calls. Media is handled by WebView2 and reaches it from paired devices only, and the camera and microphone start only when the user calls or answers. See architecture.md §16.
+
 **Out of scope:** malware running as the same Windows user, which can read the database and use the keys as Roomie does; someone with physical access to an unlocked PC; flooding the network itself.
 
 ## Found and fixed in 0.14.0

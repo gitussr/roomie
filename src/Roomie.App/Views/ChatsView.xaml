@@ -121,6 +121,17 @@
                     <DockPanel>
                         <Button DockPanel.Dock="Right" VerticalAlignment="Center" Padding="10,3" Content="Close"
                                 Command="{Binding CloseChatCommand}" AutomationProperties.Name="Close conversation" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,6,0"
+                                    Visibility="{Binding Chat.IsDirect, Converter={StaticResource BoolToVisibility}}">
+                            <Button Padding="10,3" Margin="0,0,6,0" Command="{Binding VideoCallCommand}" AutomationProperties.Name="Video call"
+                                    ToolTip="Video call. The other device must be online, with Roomie 0.17.0 or later." ToolTipService.ShowOnDisabled="True">
+                                <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="16" />
+                            </Button>
+                            <Button Padding="10,3" Command="{Binding VoiceCallCommand}" AutomationProperties.Name="Voice call"
+                                    ToolTip="Voice call. The other device must be online, with Roomie 0.17.0 or later." ToolTipService.ShowOnDisabled="True">
+                                <TextBlock Text="&#xE717;" FontFamily="Segoe MDL2 Assets" FontSize="16" />
+                            </Button>
+                        </StackPanel>
                         <views:AvatarView DockPanel.Dock="Left" Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Center" Avatar="{Binding Chat.PeerAvatar}" />
                         <StackPanel>
                             <TextBlock Text="{Binding Chat.PeerName}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />

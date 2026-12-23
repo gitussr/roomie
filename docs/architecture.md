@@ -612,6 +612,10 @@ Define message types centrally rather than scattering string literals throughout
 | File      | `FILE_COMPLETE`      | End transfer                   |
 | File      | `FILE_ACK`           | Confirm verification           |
 | Profile   | `PRESENCE`           | Available, away or busy (§15)  |
+| Call      | `CALL_INVITE`        | Ring a paired device (§16)     |
+| Call      | `CALL_ACCEPT`        | Answer                         |
+| Call      | `CALL_SIGNAL`        | One side's media description   |
+| Call      | `CALL_END`           | Decline, cancel or hang up     |
 | System    | `ERROR`              | Report protocol error          |
 | System    | `GOODBYE`            | Graceful disconnection (reason: `SHUTDOWN`, `DUPLICATE_SESSION`, `PEER_BLOCKED`) |
 
@@ -1283,3 +1287,18 @@ Rules that aren't obvious from the screens:
 - **The MSIX package** (`packaging\`, Phase 11) declares inbound firewall rules for UDP 45820 and TCP 45821 on private and domain networks, never public. Domain matters because office PCs joined to a domain are on that profile. It turns off Windows' redirection of registry and AppData writes, which needs build 19041, so data stays in `%LOCALAPPDATA%\Roomie`: an install picks up what a portable copy left, uninstalling keeps it, and the per-user `Run` value is real. That value points at the `roomie.exe` execution alias, because the package's own folder changes with each version. Notifications stay as balloon tips, in both builds.
 
 **Not in V1.** Pasting copies files only, not images from the clipboard. A folder can't be sent without zipping it first.
+
+## 16. Voice and video calls as implemented
+
+Calls are between two paired devices, one at a time. Both need the `calls` capability (0.17.0).
+
+- **Who does what.** Roomie carries only the agreement, over the trusted session: `CALL_INVITE` (`callId`, `video`), `CALL_ACCEPT` (`callId`), `CALL_SIGNAL` (`callId`, `kind`: `offer` or `answer`, `sdp`) and `CALL_END` (`callId`, `reason`: `hung-up`, `declined`, `canceled`, `busy`, `no-answer` or `failed`). Sound and picture go straight between the two PCs by WebRTC, in WebView2, the browser engine that comes with Edge. It brings echo cancellation, hardware video, quality that adapts to the network, and encryption, which Roomie would otherwise need its own media libraries for.
+- **Encryption.** WebRTC always encrypts media (DTLS-SRTP). Each description contains the fingerprint of the key used, and it arrives over a session that is already tied to the paired device, so nobody on the network can put themselves in the middle of a call.
+- **Nothing leaves the network.** No STUN or TURN server is configured, so only the PCs' own addresses are tried. Media uses UDP on ports Windows picks. Both sides send first, which normally lets the replies through Windows Firewall without a rule. A network that keeps PCs apart, such as guest Wi-Fi, stops calls as it stops everything else.
+- **Order.** The caller's microphone and camera start while it rings, but no connection exists and nothing is sent until the call is answered. The other side's start only after answering. The caller then sends one offer and gets one answer, each with all its addresses. More than one of either is ignored.
+- **Ending.** An unanswered call stops after 45 seconds, and one that is answered but doesn't connect after another 45. Losing the Roomie session ends the call. When two people call each other at once, both keep the call from the smaller device ID and it's answered by itself. A message about a call counts only on the session the call started on. One address can ring 10 times in 5 minutes.
+- **The page is locked in.** It is served from inside the app under an address that doesn't exist, can't navigate, open windows or download, and has a content security policy. It may use the camera and microphone, and nothing else. What the other device sends is shown as text, never as markup.
+- **During a call** muting, the camera and screen sharing replace what is being sent without a new agreement. A small data channel tells the other side which are on. Someone in a call shows as Busy.
+- **Without a camera or microphone** the call still works with whatever there is, and says what's missing.
+
+**Not yet:** group calls, recording, call history, and sharing a computer's sound with its screen.

@@ -19,6 +19,7 @@ public sealed partial class ActivityWatcher : IDisposable
     private readonly DispatcherTimer _timer;
     private bool _isBusy;
     private bool _isLocked;
+    private bool _isInCall;
 
     public ActivityWatcher(PresenceService presence)
     {
@@ -36,6 +37,17 @@ public sealed partial class ActivityWatcher : IDisposable
         set
         {
             _isBusy = value;
+            Update();
+        }
+    }
+
+    /// <summary>Shows as Busy too. Someone in a call touches neither keyboard nor mouse, and would soon look away.</summary>
+    public bool IsInCall
+    {
+        get => _isInCall;
+        set
+        {
+            _isInCall = value;
             Update();
         }
     }
@@ -59,7 +71,7 @@ public sealed partial class ActivityWatcher : IDisposable
         }
     }
 
-    private void Update() => _presence.SetOwn(PresenceProtocol.Decide(_isBusy, _isLocked, IdleTime()));
+    private void Update() => _presence.SetOwn(PresenceProtocol.Decide(_isBusy || _isInCall, _isLocked, IdleTime()));
 
     private static TimeSpan IdleTime()
     {

@@ -195,6 +195,9 @@ public sealed class NotificationCenter
         }, null);
     }
 
+    public void ShowMissedCall(Guid peerId) =>
+        Show($"Missed call from {NameOf(peerId)}", "Open the chat to call back.", new NotificationTarget(peerId));
+
     private void Show(string title, string body, NotificationTarget? target)
     {
         if (_settings.Current.Notifications && !_main.IsWindowActive)

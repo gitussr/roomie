@@ -19,6 +19,7 @@ public sealed class AppPaths
         Config = Path.Combine(Root, "config");
         Identity = Path.Combine(Root, "identity");
         Avatars = Path.Combine(Root, "avatars");
+        WebView = Path.Combine(Root, "webview");
     }
 
     public string Root { get; }
@@ -34,6 +35,9 @@ public sealed class AppPaths
 
     /// <summary>The pictures of this device and paired ones.</summary>
     public string Avatars { get; }
+
+    /// <summary>The working files of the browser engine that runs calls. It creates this itself, and nothing in it matters.</summary>
+    public string WebView { get; }
 
     public string DatabaseFile => Path.Combine(Database, "messenger.db");
     public string SettingsFile => Path.Combine(Config, "settings.json");

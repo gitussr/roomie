@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Roomie.Core.Calls;
 using Roomie.Core.Files;
 using Roomie.Core.Groups;
 using Roomie.Core.Profiles;
@@ -22,6 +23,7 @@ public static class RmpCapabilities
     public const string GroupEnd = "group-end";
     public const string DeviceName = "device-name";
     public const string Presence = "presence";
+    public const string Calls = "calls";
 }
 
 /// <summary>What was agreed for one session: the intersection of what both sides advertised in <c>HELLO</c>.</summary>
@@ -114,6 +116,11 @@ public static class RmpMessagePolicy
         new(RmpMessageTypes.ProfileUpdate, Frame, RequiredCapability: RmpCapabilities.Profile, Validate: ProfileProtocol.CheckUpdate),
         new(RmpMessageTypes.ProfileName, Small, RequiredCapability: RmpCapabilities.DeviceName, Validate: ProfileProtocol.CheckName),
         new(RmpMessageTypes.Presence, Small, RequiredCapability: RmpCapabilities.Presence, Validate: PresenceProtocol.Check),
+
+        new(RmpMessageTypes.CallInvite, Small, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckInvite),
+        new(RmpMessageTypes.CallAccept, Small, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckAccept),
+        new(RmpMessageTypes.CallSignal, Frame, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckSignal),
+        new(RmpMessageTypes.CallEnd, Small, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckEnd),
     }.ToDictionary(spec => spec.Type, StringComparer.Ordinal);
 
     public static IEnumerable<string> KnownTypes => Specs.Keys;

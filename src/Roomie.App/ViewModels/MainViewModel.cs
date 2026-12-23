@@ -4,6 +4,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Roomie.App.Services;
+using Roomie.App.Views;
 using Roomie.Core.Configuration;
 using Roomie.Core.Connections;
 using Roomie.Core.Discovery;
@@ -16,6 +17,7 @@ using Roomie.Core.Profiles;
 using Roomie.Core.Trust;
 using Roomie.Infrastructure.Identity;
 using Roomie.Infrastructure.Storage;
+using Roomie.Network.Calls;
 using Roomie.Network.Connections;
 using Roomie.Network.Discovery;
 using Roomie.Network.Files;
@@ -117,6 +119,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ProfileService _profiles;
     private readonly PresenceService _presence;
     private readonly ActivityWatcher _activity;
+    private readonly CallService _calls;
     private readonly SynchronizationContext _ui;
     private int _refreshQueued;
 
@@ -136,6 +139,7 @@ public sealed partial class MainViewModel : ObservableObject
         ProfileService profiles,
         PresenceService presence,
         ActivityWatcher activity,
+        CallService calls,
         JsonSettingsStore appSettings)
     {
         ArgumentNullException.ThrowIfNull(messaging);
@@ -147,6 +151,7 @@ public sealed partial class MainViewModel : ObservableObject
         _profiles = profiles;
         _presence = presence;
         _activity = activity;
+        _calls = calls;
         Chat = new ChatViewModel(messaging, groups, files, messages, trust, identityStore, avatars);
         Chat.FilesChanged += (_, _) => RefreshTransfers();
 
@@ -193,6 +198,7 @@ public sealed partial class MainViewModel : ObservableObject
         files.Changed += (_, _) => QueueRefresh();
         profiles.Changed += (_, _) => QueueRefresh();
         presence.Changed += (_, _) => QueueRefresh();
+        calls.Changed += (_, _) => QueueRefresh();
         files.IncomingOffer += (_, _) => _ui.Post(_ => AttentionRequested?.Invoke(this, EventArgs.Empty), null);
 
         // Only the file lists: rebuilding the device list this often would make its buttons hard to click.
@@ -313,6 +319,26 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The window has focus, so what it shows is really being seen.</summary>
     public bool IsWindowActive => Chat.IsWindowActive;
+
+    /// <summary>The open chat can be called now.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(VideoCallCommand))]
+    [NotifyCanExecuteChangedFor(nameof(VoiceCallCommand))]
+    private bool _canCall;
+
+    [RelayCommand(CanExecute = nameof(CanCall))]
+    private void VideoCall() => Call(video: true);
+
+    [RelayCommand(CanExecute = nameof(CanCall))]
+    private void VoiceCall() => Call(video: false);
+
+    private void Call(bool video)
+    {
+        if (Chat.PeerId is { } peerId)
+        {
+            Chat.SendError = CallWindow.FindProblem() ?? _calls.Start(peerId, video);
+        }
+    }
 
     [RelayCommand]
     private void SetAvailable() => IsBusy = false;
@@ -507,6 +533,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Pairing.Update(_pairing.Current);
         OwnStatus = _presence.Own;
+        CanCall = Chat.PeerId is { } callable && _calls.Current is not { IsActive: true } && _calls.CanCall(callable);
         var pairingBusy = _pairing.Current is { IsActive: true };
 
         var connections = _connections.Snapshot().ToDictionary(c => c.DeviceId);

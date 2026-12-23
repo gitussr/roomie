@@ -27,6 +27,7 @@ using Roomie.Infrastructure.Messaging;
 using Roomie.Infrastructure.Profiles;
 using Roomie.Infrastructure.Storage;
 using Roomie.Infrastructure.Trust;
+using Roomie.Network.Calls;
 using Roomie.Network.Connections;
 using Roomie.Network.Discovery;
 using Roomie.Network.Files;
@@ -52,6 +53,7 @@ public partial class App : Application
     private static readonly TimeSpan StartupWatchReplyTime = TimeSpan.FromSeconds(3);
 
     private TrayIcon? _tray;
+    private CallCenter? _calls;
     private Mutex? _singleInstance;
     private EventWaitHandle? _showRequest;
     private RegisteredWaitHandle? _showRequestWait;
@@ -124,7 +126,7 @@ public partial class App : Application
                 services.AddSingleton<ITlsCredentialProvider>(sp => sp.GetRequiredService<DeviceIdentityStore>());
                 services.AddSingleton<IDeviceSigner>(sp => sp.GetRequiredService<DeviceIdentityStore>());
                 services.AddSingleton<ITrustStore>(trust);
-                services.AddSingleton(new ConnectionOptions { AppVersion = AppVersion, Capabilities = [RmpCapabilities.Text, RmpCapabilities.Groups, RmpCapabilities.FileTransfer, RmpCapabilities.Profile, RmpCapabilities.GroupEnd, RmpCapabilities.DeviceName, RmpCapabilities.Presence] });
+                services.AddSingleton(new ConnectionOptions { AppVersion = AppVersion, Capabilities = [RmpCapabilities.Text, RmpCapabilities.Groups, RmpCapabilities.FileTransfer, RmpCapabilities.Profile, RmpCapabilities.GroupEnd, RmpCapabilities.DeviceName, RmpCapabilities.Presence, RmpCapabilities.Calls] });
                 services.AddSingleton<ConnectionManager>();
                 services.AddHostedService(sp => sp.GetRequiredService<ConnectionManager>());
 
@@ -148,6 +150,9 @@ public partial class App : Application
                 services.AddSingleton<ProfileService>();
                 services.AddSingleton<PresenceService>();
                 services.AddSingleton<ActivityWatcher>();
+                services.AddSingleton(new CallOptions());
+                services.AddSingleton<CallService>();
+                services.AddSingleton<CallCenter>();
                 services.AddSingleton<AvatarCatalog>();
                 services.AddSingleton<SettingsViewModel>();
                 services.AddSingleton<MainViewModel>();
@@ -185,6 +190,7 @@ public partial class App : Application
         _host.Services.GetRequiredService<FileTransferService>();
         _host.Services.GetRequiredService<ProfileService>();
         _host.Services.GetRequiredService<PresenceService>();
+        _host.Services.GetRequiredService<CallService>();
 
         StartupStep("starting services");
         await _host.StartAsync();
@@ -200,6 +206,7 @@ public partial class App : Application
         StartupStep("creating the window");
         var window = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = window;
+        _calls = _host.Services.GetRequiredService<CallCenter>();
         StartupStep("starting the notification icon");
         StartTray(window, _host.Services);
 
@@ -270,6 +277,7 @@ public partial class App : Application
 
         var notifications = services.GetRequiredService<NotificationCenter>();
         notifications.Notify += (_, shown) => tray.Notify(shown.Title, shown.Body, shown.Target);
+        _calls!.Missed += (_, missed) => notifications.ShowMissedCall(missed);
         notifications.AttentionNeeded += (_, _) => window.Flash();
 
         main.PropertyChanged += (_, e) =>
@@ -283,6 +291,7 @@ public partial class App : Application
 
     private void ExitRoomie()
     {
+        _calls?.Close();
         if (MainWindow is MainWindow window)
         {
             window.IsExiting = true;
