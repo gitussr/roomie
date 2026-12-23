@@ -19,6 +19,18 @@ Roomie is a peer-to-peer LAN messenger for Windows. It needs no server, internet
 - **First-run welcome and emoji (0.12.0).** A new install walks you through naming the computer and pairing with another, and any step can be skipped. Someone updating with a paired device doesn't see it, and **Settings** > **About** can show it again. The **😀** button by the message box adds an emoji where the cursor is. Windows 10's `Win`+`.` panel works there too. Emoji are ordinary text, so older versions of Roomie receive them as usual.
 - **Sounds and small animations (0.13.1).** Most Windows PCs can't vibrate, so these give Roomie its feel instead. Short, soft sounds announce a message in a conversation you aren't looking at, a file offered, a transfer finished or failed, and a pairing request. **Settings** > **Notifications** turns them off and can play a test sound, and they stay silent during Focus Assist and full-screen games or presentations. A message you send rises into place, an unread count pops, buttons respond to being pressed, a finished transfer shows a tick, and the drop area fades in. All the animations are off when animations are off in Windows.
 - **Phase 11 (security, network testing and installer), 0.15.2, built and waiting for your test.** 0.15.2 keeps the notification icon from holding up the window, which took over a minute to open on one PC. 0.15.1 shows only the status under a name in a chat. 0.15.0 lets a group's owner delete it and a member leave it, and sends a device's new name to its paired devices. It also logs each step of startup, because on one PC the window never appeared after installing 0.14.0 and the cause is still unknown. It updates the message database, so an older Roomie can't open that data afterwards. A security review found and fixed eight problems, none of them in pairing or encryption: see [`docs/security-review.md`](docs/security-review.md). Roomie now follows the Windows high-contrast setting, and screen readers get sensible names for list rows. It also comes as an installable MSIX package, alongside the portable zip, which adds its own firewall rules and keeps your existing messages and pairings.
+- **Away and Busy (0.16.0), done.** Paired devices see whether someone is online, away or busy, on the dot in **Chats** and under the name in an open chat. Away is automatic after 5 minutes without the keyboard or mouse, or when the computer is locked. Choose your own picture at the bottom left to set **Busy** or **Available**. Busy lasts until you change it or exit Roomie, and doesn't silence anything on your computer. Each status has its own shape as well as its own colour. Details are in architecture.md §15.
+
+### Testing Away and Busy on two PCs
+
+Install 0.16.0 on both PCs. A PC on an older version keeps working, but always shows as online and never sees your status.
+
+1. Open the chat with PC B on PC A. On B, choose your picture at the bottom left, then **Busy**. Within a moment A should show *Connected · Busy*, with a red dot with a bar across it in **Chats**. Choose **Available**: it should go back to *Connected*.
+2. Lock PC B (`Win`+`L`). A should show *Connected · Away*, with an amber ring. Unlock it: A should go back within about 5 seconds.
+3. Leave B alone for 5 minutes without locking it: A should show Away. Move the mouse on B: it should clear within about 5 seconds.
+4. Set B to **Busy** and lock it: A should still show Busy.
+5. With B busy, send it a message: it should arrive, sound and notify as usual.
+6. With B busy, choose **Exit Roomie** on B: A should show it offline. Open it again: it should be online, not busy.
 
 ### Testing 0.15.2 on the office PCs
 

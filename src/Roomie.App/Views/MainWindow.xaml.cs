@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -163,6 +165,15 @@ public partial class MainWindow : Window
         }
 
         Flash();
+    }
+
+    /// <summary>A left click opens the menu too, because nothing would suggest a right click.</summary>
+    private void OnOwnStatus(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        button.ContextMenu.PlacementTarget = button;
+        button.ContextMenu.Placement = PlacementMode.Right;
+        button.ContextMenu.IsOpen = true;
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)

@@ -36,6 +36,7 @@ public static class RmpMessageTypes
     public const string FileAck = "FILE_ACK";
 
     public const string ProfileUpdate = "PROFILE_UPDATE";
+    public const string Presence = "PRESENCE";
 
     public const string Error = "ERROR";
     public const string Goodbye = "GOODBYE";

@@ -21,6 +21,7 @@ public static class RmpCapabilities
     // Separate from "groups" and "profile", so an older device simply isn't sent these until it updates.
     public const string GroupEnd = "group-end";
     public const string DeviceName = "device-name";
+    public const string Presence = "presence";
 }
 
 /// <summary>What was agreed for one session: the intersection of what both sides advertised in <c>HELLO</c>.</summary>
@@ -112,6 +113,7 @@ public static class RmpMessagePolicy
 
         new(RmpMessageTypes.ProfileUpdate, Frame, RequiredCapability: RmpCapabilities.Profile, Validate: ProfileProtocol.CheckUpdate),
         new(RmpMessageTypes.ProfileName, Small, RequiredCapability: RmpCapabilities.DeviceName, Validate: ProfileProtocol.CheckName),
+        new(RmpMessageTypes.Presence, Small, RequiredCapability: RmpCapabilities.Presence, Validate: PresenceProtocol.Check),
     }.ToDictionary(spec => spec.Type, StringComparer.Ordinal);
 
     public static IEnumerable<string> KnownTypes => Specs.Keys;

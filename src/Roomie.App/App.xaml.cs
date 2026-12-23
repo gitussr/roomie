@@ -124,7 +124,7 @@ public partial class App : Application
                 services.AddSingleton<ITlsCredentialProvider>(sp => sp.GetRequiredService<DeviceIdentityStore>());
                 services.AddSingleton<IDeviceSigner>(sp => sp.GetRequiredService<DeviceIdentityStore>());
                 services.AddSingleton<ITrustStore>(trust);
-                services.AddSingleton(new ConnectionOptions { AppVersion = AppVersion, Capabilities = [RmpCapabilities.Text, RmpCapabilities.Groups, RmpCapabilities.FileTransfer, RmpCapabilities.Profile, RmpCapabilities.GroupEnd, RmpCapabilities.DeviceName] });
+                services.AddSingleton(new ConnectionOptions { AppVersion = AppVersion, Capabilities = [RmpCapabilities.Text, RmpCapabilities.Groups, RmpCapabilities.FileTransfer, RmpCapabilities.Profile, RmpCapabilities.GroupEnd, RmpCapabilities.DeviceName, RmpCapabilities.Presence] });
                 services.AddSingleton<ConnectionManager>();
                 services.AddHostedService(sp => sp.GetRequiredService<ConnectionManager>());
 
@@ -146,6 +146,8 @@ public partial class App : Application
 
                 services.AddSingleton<IAvatarStore>(_ => new FileAvatarStore(paths.Avatars));
                 services.AddSingleton<ProfileService>();
+                services.AddSingleton<PresenceService>();
+                services.AddSingleton<ActivityWatcher>();
                 services.AddSingleton<AvatarCatalog>();
                 services.AddSingleton<SettingsViewModel>();
                 services.AddSingleton<MainViewModel>();
@@ -182,6 +184,7 @@ public partial class App : Application
         _host.Services.GetRequiredService<MessagingService>();
         _host.Services.GetRequiredService<FileTransferService>();
         _host.Services.GetRequiredService<ProfileService>();
+        _host.Services.GetRequiredService<PresenceService>();
 
         StartupStep("starting services");
         await _host.StartAsync();

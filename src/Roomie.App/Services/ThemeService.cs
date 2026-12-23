@@ -112,6 +112,8 @@ public sealed partial class ThemeService : IDisposable
             ["ProblemBrush"] = text,
             ["SuccessBrush"] = text,
             ["OnlineBrush"] = text,
+            ["AwayBrush"] = text,
+            ["BusyBrush"] = text,
             ["DisabledTextBrush"] = SystemColors.GrayTextColor,
             ["OfflineBrush"] = SystemColors.GrayTextColor,
             ["AccentBrush"] = highlight,

@@ -12,6 +12,7 @@ using Roomie.Core.Groups;
 using Roomie.Core.Identity;
 using Roomie.Core.Messaging;
 using Roomie.Core.Notifications;
+using Roomie.Core.Profiles;
 using Roomie.Core.Trust;
 using Roomie.Infrastructure.Identity;
 using Roomie.Infrastructure.Storage;
@@ -63,7 +64,7 @@ public sealed record ConversationItem(
     string Preview,
     string Time,
     int Unread,
-    bool IsOnline,
+    PresenceStatus? Status,
     bool IsOpen,
     DateTimeOffset LastActivity,
     AvatarVisual Avatar)
@@ -74,12 +75,21 @@ public sealed record ConversationItem(
 
     public bool HasUnread => Unread > 0;
 
-    /// <summary>Spelled out because a coloured dot alone tells a screen reader, or someone who can't see the colour, nothing.</summary>
+    /// <summary>Null means not connected.</summary>
+    public string StatusText => Status switch
+    {
+        null => "Offline",
+        PresenceStatus.Away => "Away",
+        PresenceStatus.Busy => "Busy",
+        _ => "Online",
+    };
+
     /// <summary>What a screen reader says for this row. Without it, the record's generated text is read out, IDs and all.</summary>
     public override string ToString() => Description;
 
+    /// <summary>Spelled out because a dot alone tells a screen reader nothing.</summary>
     public string Description =>
-        $"{Name}, {(IsGroup ? "group" : IsOnline ? "online" : "offline")}{(HasUnread ? $", {Unread} unread" : string.Empty)}";
+        $"{Name}, {(IsGroup ? "group" : StatusText.ToLowerInvariant())}{(HasUnread ? $", {Unread} unread" : string.Empty)}";
 }
 
 /// <summary>An invitation waiting for this user's answer.</summary>
@@ -105,6 +115,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IMessageStore _messages;
     private readonly AvatarCatalog _avatars;
     private readonly ProfileService _profiles;
+    private readonly PresenceService _presence;
+    private readonly ActivityWatcher _activity;
     private readonly SynchronizationContext _ui;
     private int _refreshQueued;
 
@@ -122,6 +134,8 @@ public sealed partial class MainViewModel : ObservableObject
         SettingsViewModel settings,
         AvatarCatalog avatars,
         ProfileService profiles,
+        PresenceService presence,
+        ActivityWatcher activity,
         JsonSettingsStore appSettings)
     {
         ArgumentNullException.ThrowIfNull(messaging);
@@ -131,6 +145,8 @@ public sealed partial class MainViewModel : ObservableObject
         Settings = settings;
         _avatars = avatars;
         _profiles = profiles;
+        _presence = presence;
+        _activity = activity;
         Chat = new ChatViewModel(messaging, groups, files, messages, trust, identityStore, avatars);
         Chat.FilesChanged += (_, _) => RefreshTransfers();
 
@@ -176,6 +192,7 @@ public sealed partial class MainViewModel : ObservableObject
         groups.IncomingInvite += (_, _) => _ui.Post(_ => AttentionRequested?.Invoke(this, EventArgs.Empty), null);
         files.Changed += (_, _) => QueueRefresh();
         profiles.Changed += (_, _) => QueueRefresh();
+        presence.Changed += (_, _) => QueueRefresh();
         files.IncomingOffer += (_, _) => _ui.Post(_ => AttentionRequested?.Invoke(this, EventArgs.Empty), null);
 
         // Only the file lists: rebuilding the device list this often would make its buttons hard to click.
@@ -271,7 +288,21 @@ public sealed partial class MainViewModel : ObservableObject
     private string _emptyListHint = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OwnDescription))]
     private string _username;
+
+    /// <summary>What paired devices see now.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OwnDescription))]
+    private PresenceStatus _ownStatus;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    private bool _isBusy;
+
+    public bool IsNotBusy => !IsBusy;
+
+    public string OwnDescription => $"{Username}, {OwnStatus}";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveUsernameCommand))]
@@ -282,6 +313,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The window has focus, so what it shows is really being seen.</summary>
     public bool IsWindowActive => Chat.IsWindowActive;
+
+    [RelayCommand]
+    private void SetAvailable() => IsBusy = false;
+
+    [RelayCommand]
+    private void SetBusy() => IsBusy = true;
+
+    partial void OnIsBusyChanged(bool value) => _activity.IsBusy = value;
 
     private bool CanSaveUsername() => UsernameDraft.Trim() != Username;
 
@@ -467,6 +506,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void Refresh()
     {
         Pairing.Update(_pairing.Current);
+        OwnStatus = _presence.Own;
         var pairingBusy = _pairing.Current is { IsActive: true };
 
         var connections = _connections.Snapshot().ToDictionary(c => c.DeviceId);
@@ -481,7 +521,12 @@ public sealed partial class MainViewModel : ObservableObject
         if (Chat.PeerId is { } chatPeer)
         {
             var info = ConnectionOf(chatPeer);
-            Chat.Update(info.IsConnected ? "Connected" : "Offline. Messages will be sent when this device is back.");
+            Chat.Update(!info.IsConnected ? "Offline. Messages will be sent when this device is back." : _presence.Of(chatPeer) switch
+            {
+                PresenceStatus.Away => "Connected · Away",
+                PresenceStatus.Busy => "Connected · Busy",
+                _ => "Connected",
+            });
         }
         else if (Chat.GroupId is not null)
         {
@@ -495,7 +540,7 @@ public sealed partial class MainViewModel : ObservableObject
         var conversations = new List<ConversationItem>();
         foreach (var peer in trusted.Values)
         {
-            conversations.Add(ToConversation(peer, ConnectionOf(peer.DeviceId).IsConnected, unread.GetValueOrDefault(peer.DeviceId)));
+            conversations.Add(ToConversation(peer, ConnectionOf(peer.DeviceId).IsConnected ? _presence.Of(peer.DeviceId) : null, unread.GetValueOrDefault(peer.DeviceId)));
         }
 
         var groupUnread = RefreshGroups(conversations);
@@ -601,7 +646,7 @@ public sealed partial class MainViewModel : ObservableObject
         TaskbarProgress = moving.Count > 0 ? moving.Average(t => t.Percent) / 100 : null;
     }
 
-    private ConversationItem ToConversation(TrustedPeer peer, bool isOnline, int unread)
+    private ConversationItem ToConversation(TrustedPeer peer, PresenceStatus? status, int unread)
     {
         StoredMessage? last = null;
         try
@@ -614,7 +659,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         return new ConversationItem(peer.DeviceId, null, peer.Username, PreviewOf(last, null) ?? "No messages yet",
-            TimeOf(last), unread, isOnline, Chat.PeerId == peer.DeviceId, last?.Timestamp ?? DateTimeOffset.MinValue, _avatars.For(peer.DeviceId, peer.Username));
+            TimeOf(last), unread, status, Chat.PeerId == peer.DeviceId, last?.Timestamp ?? DateTimeOffset.MinValue, _avatars.For(peer.DeviceId, peer.Username));
     }
 
     /// <returns>The unread messages across all groups.</returns>
@@ -654,7 +699,7 @@ public sealed partial class MainViewModel : ObservableObject
                 : group.HasLeft ? "You left"
                 : "You were removed";
             conversations.Add(new ConversationItem(null, group.State.GroupId, group.State.Name, details,
-                TimeOf(last), unread.GetValueOrDefault(group.State.GroupId), false, Chat.GroupId == group.State.GroupId,
+                TimeOf(last), unread.GetValueOrDefault(group.State.GroupId), null, Chat.GroupId == group.State.GroupId,
                 last?.Timestamp ?? DateTimeOffset.MinValue, AvatarCatalog.Letter(group.State.Name)));
         }
 

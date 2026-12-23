@@ -71,25 +71,13 @@
                                         </Style>
                                     </Button.Style>
                                     <DockPanel>
-                                        <!-- The initial, with a dot when a device is connected. -->
+                                        <!-- The initial, with a dot for a device's status. -->
                                         <Grid DockPanel.Dock="Left" Width="38" Height="38" Margin="0,0,10,0" VerticalAlignment="Top">
                                             <views:AvatarView Avatar="{Binding Avatar}" />
                                             <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                                        Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}" />
-                                            <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{Binding IsDevice, Converter={StaticResource BoolToVisibility}}">
-                                                <Ellipse Width="12" Height="12" Stroke="{DynamicResource PaneBrush}" StrokeThickness="2">
-                                                    <Ellipse.Style>
-                                                        <Style TargetType="Ellipse">
-                                                            <Setter Property="Fill" Value="{DynamicResource OfflineBrush}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsOnline}" Value="True">
-                                                                    <Setter Property="Fill" Value="{DynamicResource OnlineBrush}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Ellipse.Style>
-                                                </Ellipse>
-                                            </Grid>
+                                            <views:StatusDot HorizontalAlignment="Right" VerticalAlignment="Bottom" Status="{Binding Status}" ToolTip="{Binding StatusText}"
+                                                             Visibility="{Binding IsDevice, Converter={StaticResource BoolToVisibility}}" />
                                         </Grid>
                                         <Grid>
                                             <Grid.ColumnDefinitions>

@@ -21,6 +21,8 @@
     <SolidColorBrush x:Key="SuccessBrush" Color="#1B6E3C" />
     <SolidColorBrush x:Key="NoticeBrush" Color="#FFF3D6" />
     <SolidColorBrush x:Key="OnlineBrush" Color="#2E8B57" />
+    <SolidColorBrush x:Key="AwayBrush" Color="#B26A00" />
+    <SolidColorBrush x:Key="BusyBrush" Color="#B3261E" />
     <SolidColorBrush x:Key="OfflineBrush" Color="#A69C9A" />
     <SolidColorBrush x:Key="ScrimBrush" Color="#F2FFFFFF" />
     <!-- Only the high-contrast colours draw these, where a change of fill alone wouldn't show. -->

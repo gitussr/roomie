@@ -55,12 +55,23 @@
                         <TextBlock Text="Settings" FontSize="11" Margin="0,4,0,0" HorizontalAlignment="Center" />
                     </StackPanel>
                 </RadioButton>
-                <!-- This computer, as paired devices see it. -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="4,0,4,8" ToolTip="{Binding Username}"
-                            AutomationProperties.Name="{Binding Username, StringFormat='This computer: {0}'}">
-                    <views:AvatarView Width="36" Height="36" HorizontalAlignment="Center" Avatar="{Binding Settings.OwnAvatar}" />
-                    <TextBlock Margin="0,3,0,0" HorizontalAlignment="Center" FontSize="11" Text="{Binding Username}" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                <!-- This computer, as paired devices see it. Choosing it offers a status. -->
+                <Button DockPanel.Dock="Bottom" Margin="4,0,4,8" Padding="0,4" Style="{StaticResource RowButton}" Click="OnOwnStatus"
+                        ToolTip="{Binding OwnDescription}" AutomationProperties.Name="{Binding OwnDescription, StringFormat='This computer: {0}. Change status'}">
+                    <Button.ContextMenu>
+                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <MenuItem Header="Available" IsChecked="{Binding IsNotBusy, Mode=OneWay}" Command="{Binding SetAvailableCommand}" />
+                            <MenuItem Header="Busy" IsChecked="{Binding IsBusy, Mode=OneWay}" Command="{Binding SetBusyCommand}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <StackPanel>
+                        <Grid Width="36" Height="36" HorizontalAlignment="Center">
+                            <views:AvatarView Avatar="{Binding Settings.OwnAvatar}" />
+                            <views:StatusDot HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="{DynamicResource RailBrush}" Status="{Binding OwnStatus}" />
+                        </Grid>
+                        <TextBlock Margin="0,3,0,0" HorizontalAlignment="Center" FontSize="11" Text="{Binding Username}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Button>
                 <StackPanel>
                     <RadioButton GroupName="Rail" Style="{StaticResource RailButton}" AutomationProperties.Name="Chats"
                                  IsChecked="{Binding Section, Converter={StaticResource SectionChecked}, ConverterParameter=Chats}">
