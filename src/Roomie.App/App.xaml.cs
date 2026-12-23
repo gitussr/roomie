@@ -150,7 +150,7 @@ public partial class App : Application
                 services.AddSingleton<ProfileService>();
                 services.AddSingleton<PresenceService>();
                 services.AddSingleton<ActivityWatcher>();
-                services.AddSingleton(new CallOptions());
+                services.AddSingleton(provider => new CallOptions { IsGroupMember = (groupId, deviceId) => IsGroupMember(provider.GetRequiredService<GroupService>(), groupId, deviceId) });
                 services.AddSingleton<CallService>();
                 services.AddSingleton<CallCenter>();
                 services.AddSingleton<AvatarCatalog>();
@@ -221,6 +221,18 @@ public partial class App : Application
         else
         {
             StartupStep(StartupFinished);
+        }
+    }
+
+    private static bool IsGroupMember(GroupService groups, string groupId, Guid deviceId)
+    {
+        try
+        {
+            return groups.GetGroup(groupId) is { IsMember: true } group && group.State.Members.Any(m => m.DeviceId == deviceId);
+        }
+        catch (MessageStoreException)
+        {
+            return false;
         }
     }
 

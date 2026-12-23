@@ -334,9 +334,30 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void Call(bool video)
     {
+        var people = PeopleToCall();
+        if (people.Count > 0)
+        {
+            Chat.SendError = CallWindow.FindProblem() ?? _calls.Start(people, Chat.GroupId, video);
+        }
+    }
+
+    /// <summary>Everyone in the open chat but this device.</summary>
+    private List<Guid> PeopleToCall()
+    {
         if (Chat.PeerId is { } peerId)
         {
-            Chat.SendError = CallWindow.FindProblem() ?? _calls.Start(peerId, video);
+            return [peerId];
+        }
+
+        try
+        {
+            return Chat.GroupId is { } groupId && _groups.GetGroup(groupId) is { IsMember: true } group
+                ? group.State.Members.Select(m => m.DeviceId).Where(id => id != _identityStore.Identity.DeviceId).ToList()
+                : [];
+        }
+        catch (MessageStoreException)
+        {
+            return [];
         }
     }
 
@@ -533,7 +554,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Pairing.Update(_pairing.Current);
         OwnStatus = _presence.Own;
-        CanCall = Chat.PeerId is { } callable && _calls.Current is not { IsActive: true } && _calls.CanCall(callable);
+        CanCall = _calls.Current is not { IsActive: true } && PeopleToCall().Any(_calls.CanCall);
         var pairingBusy = _pairing.Current is { IsActive: true };
 
         var connections = _connections.Snapshot().ToDictionary(c => c.DeviceId);

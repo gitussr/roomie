@@ -7,23 +7,21 @@
 <link rel="stylesheet" href="call.css">
 </head>
 <body>
-<video id="remote" autoplay playsinline></video>
-<div id="cover">
-  <div id="initial" aria-hidden="true"></div>
-  <div id="name"></div>
-</div>
+<div id="grid" role="list" aria-label="People in the call"></div>
 <video id="local" autoplay playsinline muted hidden></video>
-<div id="top"><span id="status" role="status"></span><span id="theirs"></span></div>
+<div id="top"><span id="status" role="status"></span></div>
 <div id="note" role="alert" hidden></div>
-<div id="devices" hidden>
+<div id="devices" class="panel" hidden>
   <label>Microphone <select id="micList"></select></label>
   <label>Camera <select id="camList"></select></label>
   <label>Speakers <select id="outList"></select></label>
 </div>
+<div id="people" class="panel" hidden></div>
 <div id="bar">
   <button id="mic" aria-pressed="false">&#xE720;<span>Mute</span></button>
   <button id="cam" aria-pressed="false">&#xE714;<span>Camera</span></button>
   <button id="share" aria-pressed="false">&#xE7F4;<span>Share screen</span></button>
+  <button id="add" aria-expanded="false">&#xE8FA;<span>Add people</span></button>
   <button id="settings" aria-expanded="false">&#xE713;<span>Devices</span></button>
   <button id="full">&#xE740;<span>Full screen</span></button>
   <button id="end">&#xE778;<span>Hang up</span></button>

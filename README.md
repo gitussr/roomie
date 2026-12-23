@@ -21,20 +21,21 @@ Roomie is a peer-to-peer LAN messenger for Windows. It needs no server, internet
 - **Phase 11 (security, network testing and installer), 0.15.2, built and waiting for your test.** 0.15.2 keeps the notification icon from holding up the window, which took over a minute to open on one PC. 0.15.1 shows only the status under a name in a chat. 0.15.0 lets a group's owner delete it and a member leave it, and sends a device's new name to its paired devices. It also logs each step of startup, because on one PC the window never appeared after installing 0.14.0 and the cause is still unknown. It updates the message database, so an older Roomie can't open that data afterwards. A security review found and fixed eight problems, none of them in pairing or encryption: see [`docs/security-review.md`](docs/security-review.md). Roomie now follows the Windows high-contrast setting, and screen readers get sensible names for list rows. It also comes as an installable MSIX package, alongside the portable zip, which adds its own firewall rules and keeps your existing messages and pairings.
 - **Away and Busy (0.16.0), done.** Paired devices see whether someone is online, away or busy, on the dot in **Chats** and under the name in an open chat. Away is automatic after 5 minutes without the keyboard or mouse, or when the computer is locked. Choose your own picture at the bottom left to set **Busy** or **Available**. Busy lasts until you change it or exit Roomie, and doesn't silence anything on your computer. Each status has its own shape as well as its own colour. Details are in architecture.md §15.
 
-- **Voice and video calls (0.17.0), built and waiting for your test.** Open a chat with a paired device that's online and choose the camera or phone button at the top. The other PC rings and can answer with video, with voice only, or decline. During a call you can mute, turn the camera on or off, share your screen, choose the microphone, camera and speakers, and go full screen. Calls are encrypted, go straight between the two PCs and never use the internet. They're between two people, not groups. They need the Microsoft Edge WebView2 Runtime, which most Windows 10 and 11 PCs already have, and Roomie says so if it's missing. Details are in architecture.md §16.
+- **Voice and video calls (0.17.0), with several people since 0.18.0, waiting for your test.** Open a chat with a paired device or a group and choose the camera or phone button at the top. Everyone who can be reached rings, and can answer with video, with voice only, or decline. Up to 8 people can be in a call. During it you can add people, mute, turn the camera on or off, share your screen, choose the microphone, camera and speakers, and go full screen. Click someone to make them large, and again to go back. Whoever started the call can leave without ending it. Calls are encrypted, go straight between the PCs and never use the internet. People see and hear each other only if their PCs are paired with each other. Everyone needs 0.18.0, and the Microsoft Edge WebView2 Runtime, which most Windows 10 and 11 PCs already have. Details are in architecture.md §16.
 
-### Testing calls on two PCs
+### Testing calls
 
-Install 0.17.0 on both PCs. Use headphones on at least one if they're in the same room, or they'll howl.
+Install 0.18.0 on at least three PCs, all paired with each other. Use headphones if they're in the same room, or they'll howl.
 
-1. Open the chat on PC A and choose the camera button. B should ring and show a prompt in the bottom right corner, even with Roomie closed to the notification area. Choose **With video**. Both should see and hear each other within several seconds. If it says a firewall may be blocking it, send the end of the newest log file from both PCs.
-2. Try each button on both sides: mute, camera, **Share screen** (pick a screen or window), **Devices** and full screen. The other side should follow each time.
-3. Talk for at least 5 minutes, and send a large file at the same time: sound should stay clear. Other PCs should show both people as Busy.
-4. Call again and choose **Voice only**, then **Decline**, then let it ring for 45 seconds. The last one should leave a *Missed call* notification on B.
-5. Call from a PC with no camera: it should say so, and sound should still work.
-6. Call B from a third PC while it's in a call: the caller should be told it's in another call.
-7. Pull the network cable during a call: it should end by itself on both sides.
-8. Repeat 1 with one PC on Wi-Fi.
+1. From a chat on PC A, choose the camera button to call B. B should ring and show a prompt in the bottom right corner, even with Roomie closed to the notification area. Choose **With video**. Both should see and hear each other within several seconds. If it says a firewall may be blocking it, send the end of the newest log file from both PCs.
+2. Choose **Add people** and call C. All three should see and hear each other.
+3. Let A, who started it, leave. B and C should carry on. Add A again.
+4. Call a group from its chat. Have one person decline and one let it ring for 45 seconds, which should leave a *Missed call* notification there. The others should carry on.
+5. While a group is talking, have someone who declined call the group: they should join the same call.
+6. Try each button: mute, camera, **Share screen**, **Devices** and full screen. A shared screen should become large for everyone else.
+7. Talk for at least 5 minutes with as many people as you'd normally have, and send a large file at the same time. Sound should stay clear. Look at the processor in Task Manager on your slowest PC.
+8. Pull one PC's network cable: only that person should drop out.
+9. Call from a PC with no camera, and repeat 1 on Wi-Fi.
 
 ### Testing Away and Busy on two PCs
 

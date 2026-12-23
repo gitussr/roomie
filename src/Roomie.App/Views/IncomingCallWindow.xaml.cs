@@ -13,11 +13,13 @@ public partial class IncomingCallWindow : Window
     private const double Gap = 16;
     private bool _isDone;
 
-    public IncomingCallWindow(string name, AvatarVisual avatar, bool video)
+    public IncomingCallWindow(string name, AvatarVisual avatar, bool video, string? groupName, IReadOnlyList<string> others)
     {
         InitializeComponent();
         NameText.Text = name;
-        KindText.Text = video ? "is calling with video" : "is calling";
+        KindText.Text = (groupName is null ? "is calling" : $"is calling {groupName}")
+            + (video ? " with video" : string.Empty)
+            + (others.Count > 0 ? $"\nAlso called: {string.Join(", ", others)}" : string.Empty);
         Avatar.Avatar = avatar;
         SizeChanged += (_, _) =>
         {

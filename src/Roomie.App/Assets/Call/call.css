@@ -1,24 +1,38 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; height: 100vh; overflow: hidden; background: #151313; color: #f3eeee; font: 14px "Segoe UI", sans-serif; user-select: none; }
-#remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-#cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding-bottom: 60px; background: #151313; }
-#initial { width: 120px; height: 120px; border-radius: 50%; background: #352f2f; display: grid; place-items: center; font-size: 52px; font-weight: 600; }
-#name { font-size: 22px; font-weight: 600; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#local { position: absolute; right: 16px; top: 16px; width: 22%; min-width: 130px; max-width: 280px; border-radius: 8px; border: 1px solid #857a7a; background: #000; }
+#grid { position: absolute; inset: 0; display: grid; gap: 4px; grid-template-columns: repeat(var(--columns, 1), 1fr); grid-auto-rows: 1fr; }
+.tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #1c1919; cursor: pointer; }
+.tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.tile .cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.tile .initial { width: 88px; height: 88px; border-radius: 50%; background: #352f2f; display: grid; place-items: center; font-size: 38px; font-weight: 600; }
+.tile .state { color: #b9aeae; min-height: 1.4em; }
+.tile .label { position: absolute; left: 8px; top: 8px; max-width: calc(100% - 16px); padding: 3px 9px; border-radius: 10px; background: #151313cc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One person fills the window until chosen again; the rest line up along the top. */
+#grid.pinned { display: flex; flex-wrap: wrap; align-content: flex-start; }
+#grid.pinned .tile { flex: 0 1 150px; height: 96px; }
+#grid.pinned .tile .initial { width: 40px; height: 40px; font-size: 18px; }
+#grid.pinned .tile .state { display: none; }
+#grid.pinned .tile.pin { order: 1; flex: 1 0 100%; height: calc(100% - 100px); }
+#grid.pinned:has(.tile:only-child) .tile.pin { height: 100%; }
+#local { position: absolute; right: 16px; bottom: 96px; width: 18%; min-width: 120px; max-width: 240px; border-radius: 8px; border: 1px solid #857a7a; background: #000; }
 #local.mirror { transform: scaleX(-1); }
-#top { position: absolute; left: 16px; top: 14px; display: flex; gap: 8px; }
+#top { position: absolute; right: 16px; top: 14px; display: flex; gap: 8px; }
 #top span:not(:empty) { background: #151313cc; padding: 4px 10px; border-radius: 12px; }
 #note { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); max-width: 80%; background: #403418; padding: 8px 14px; border-radius: 6px; }
-#devices { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); width: 340px; max-width: 90%; background: #2b2626; border: 1px solid #857a7a; padding: 12px 16px; border-radius: 8px; }
-#devices label { display: block; margin: 6px 0; }
+.panel { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); width: 340px; max-width: 90%; background: #2b2626; border: 1px solid #857a7a; padding: 12px 16px; border-radius: 8px; max-height: 60vh; overflow: auto; }
+.panel p { margin: 4px 0; }
+.panel .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 5px 0; }
+.panel .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; margin: 0; }
+.panel .row button { width: 74px; flex: none; padding: 6px; background: #453d3d; font: inherit; }
+.panel label { display: block; margin: 6px 0; }
 select { display: block; width: 100%; margin-top: 3px; padding: 5px; background: #1c1919; color: inherit; border: 1px solid #857a7a; border-radius: 4px; font: inherit; }
 #bar { position: absolute; left: 0; right: 0; bottom: 16px; display: flex; justify-content: center; gap: 8px; }
 button { width: 82px; padding: 9px 2px 7px; border: 1px solid transparent; border-radius: 8px; background: #2b2626e6; color: inherit; font: 20px "Segoe MDL2 Assets"; cursor: pointer; }
 button span { display: block; margin-top: 5px; font: 11px "Segoe UI", sans-serif; }
 button:hover { background: #453d3d; }
 button:disabled { opacity: .45; cursor: default; }
-button:focus-visible, select:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+button:focus-visible, select:focus-visible, .tile:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 button[aria-pressed=true] { background: #f3eeee; color: #201a1a; }
 #end { background: #b3261e; }
 #end:hover { background: #cc3a31; }
@@ -26,5 +40,5 @@ body.idle #bar, body.idle #top { opacity: 0; }
 body.idle { cursor: none; }
 #bar, #top { transition: opacity .2s; }
 @media (prefers-reduced-motion: reduce) { #bar, #top { transition: none; } }
-@media (max-width: 540px) { button { width: 68px; } }
-@media (forced-colors: active) { button, #local, #note, #devices { border: 1px solid; } button[aria-pressed=true] { border-width: 3px; } }
+@media (max-width: 540px) { #bar { gap: 4px; } #bar button { width: 64px; } }
+@media (forced-colors: active) { button, #local, #note, .panel { border: 1px solid; } button[aria-pressed=true] { border-width: 3px; } }

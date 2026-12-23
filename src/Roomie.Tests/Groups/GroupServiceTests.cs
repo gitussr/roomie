@@ -1100,7 +1100,10 @@ public sealed class GroupServiceTests : IAsyncLifetime
     {
         a.Sees(b);
         b.Sees(a);
-        await a.Connections.ConnectAsync(b.Id);
+        // Only the smaller device ID, which also dials by itself, so there is one connection. With two, the spare one can
+        // outlive a test that disconnects on purpose.
+        var (dialer, other) = string.CompareOrdinal(a.Id.ToString("D"), b.Id.ToString("D")) < 0 ? (a, b) : (b, a);
+        await dialer.Connections.ConnectAsync(other.Id);
         await WaitUntil(() => b.Connections.GetInfo(a.Id).State == PeerConnectionState.ConnectedTrusted
             && a.Connections.GetInfo(b.Id).State == PeerConnectionState.ConnectedTrusted);
     }

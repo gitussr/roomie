@@ -39,7 +39,8 @@ public static class RmpMessageTypes
     public const string Presence = "PRESENCE";
 
     public const string CallInvite = "CALL_INVITE";
-    public const string CallAccept = "CALL_ACCEPT";
+    public const string CallJoin = "CALL_JOIN";
+    public const string CallAdd = "CALL_ADD";
     public const string CallSignal = "CALL_SIGNAL";
     public const string CallEnd = "CALL_END";
 

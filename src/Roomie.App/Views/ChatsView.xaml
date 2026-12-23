@@ -121,14 +121,13 @@
                     <DockPanel>
                         <Button DockPanel.Dock="Right" VerticalAlignment="Center" Padding="10,3" Content="Close"
                                 Command="{Binding CloseChatCommand}" AutomationProperties.Name="Close conversation" />
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,6,0"
-                                    Visibility="{Binding Chat.IsDirect, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,6,0">
                             <Button Padding="10,3" Margin="0,0,6,0" Command="{Binding VideoCallCommand}" AutomationProperties.Name="Video call"
-                                    ToolTip="Video call. The other device must be online, with Roomie 0.17.0 or later." ToolTipService.ShowOnDisabled="True">
+                                    ToolTip="Video call. The others must be paired with this computer and online, with Roomie 0.18.0 or later." ToolTipService.ShowOnDisabled="True">
                                 <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="16" />
                             </Button>
                             <Button Padding="10,3" Command="{Binding VoiceCallCommand}" AutomationProperties.Name="Voice call"
-                                    ToolTip="Voice call. The other device must be online, with Roomie 0.17.0 or later." ToolTipService.ShowOnDisabled="True">
+                                    ToolTip="Voice call. The others must be paired with this computer and online, with Roomie 0.18.0 or later." ToolTipService.ShowOnDisabled="True">
                                 <TextBlock Text="&#xE717;" FontFamily="Segoe MDL2 Assets" FontSize="16" />
                             </Button>
                         </StackPanel>

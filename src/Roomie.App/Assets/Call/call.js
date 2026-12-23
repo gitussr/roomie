@@ -1,20 +1,22 @@
 'use strict';
-// Runs inside CallWindow. Roomie carries the offer and answer over its own encrypted session; everything the other
-// device says is shown with textContent, never as markup.
+// Runs inside CallWindow. There is one connection per other person. Roomie decides who is in the call and carries each
+// offer and answer over its own encrypted sessions. Everything another device says is shown with textContent, never as
+// markup.
 const $ = id => document.getElementById(id);
 const post = message => window.chrome.webview.postMessage(message);
+// Shared between everyone the picture goes to, since each gets their own copy.
+const TOTAL_VIDEO_BITRATE = 16_000_000;
 const MAX_VIDEO_BITRATE = 6_000_000;
 const NEAR_IDLE_MS = 4000;
 
-let caller = false;
 let stage = 'Ringing';
-let pc, channel, mediaReady, connectedAt = 0, noteTimer, idleTimer;
+let mediaReady, connectedAt = 0, noteTimer, idleTimer;
 let micTrack = null, camTrack = null, screenTrack = null;
 let micOn = true;
 let choosingCam = false;
-const theirs = { cam: false, mic: true, screen: false };
-const remoteStream = new MediaStream();
-$('remote').srcObject = remoteStream;
+let speakers = '';
+const peers = new Map();
+let pinned = null, pinnedByHand = false;
 
 function note(text) {
   $('note').textContent = text;
@@ -57,9 +59,7 @@ async function openMedia(video) {
   refresh();
 }
 
-function sender(kind) {
-  return pc?.getTransceivers().find(t => t.receiver.track.kind === kind)?.sender;
-}
+const senderOf = (peer, kind) => peer.pc?.getTransceivers().find(t => t.receiver.track.kind === kind)?.sender;
 
 async function refresh() {
   const video = screenTrack ?? camTrack;
@@ -74,13 +74,36 @@ async function refresh() {
   $('mic').disabled = !micTrack;
   $('share').disabled = stage !== 'Connected';
 
-  if (channel?.readyState === 'open') {
-    channel.send(JSON.stringify({ cam: !!camTrack, mic: micOn && !!micTrack, screen: !!screenTrack }));
-  }
+  await Promise.all([...peers.values()].map(sendTo));
+}
+
+// What one person gets: the tracks in use now, and which of them are on.
+// Changes to one person's connection wait for each other, because the browser refuses them at the same time.
+function sendTo(peer) {
+  return peer.sending = peer.sending.then(() => sendNow(peer));
+}
+
+async function sendNow(peer) {
+  if (!peer.pc || peer.pc.connectionState === 'closed') return;
+  const video = screenTrack ?? camTrack;
   try {
-    await sender('audio')?.replaceTrack(micTrack);
-    await sender('video')?.replaceTrack(video);
-  } catch (e) { post({ type: 'problem', detail: `replaceTrack: ${e.name}` }); }
+    if (peer.channel.readyState === 'open') {
+      peer.channel.send(JSON.stringify({ cam: !!camTrack, mic: micOn && !!micTrack, screen: !!screenTrack }));
+    }
+    await senderOf(peer, 'audio')?.replaceTrack(micTrack);
+    const sender = senderOf(peer, 'video');
+    await sender?.replaceTrack(video);
+    const parameters = sender?.getParameters();
+    if (parameters?.encodings?.length) {
+      const people = [...peers.values()].filter(p => p.pc).length;
+      parameters.encodings[0].maxBitrate = Math.min(MAX_VIDEO_BITRATE, TOTAL_VIDEO_BITRATE / people);
+      // Smaller pictures for more people, or an office PC can't keep up. A shared screen stays sharp.
+      parameters.encodings[0].scaleResolutionDownBy = screenTrack || people <= 2 ? 1 : people <= 4 ? 2 : 3;
+      await sender.setParameters(parameters);
+    }
+  } catch (e) {
+    if (peer.pc?.connectionState !== 'closed') post({ type: 'problem', detail: `sending: ${e.name}` });
+  }
 }
 
 function press(id, on, label) {
@@ -88,47 +111,116 @@ function press(id, on, label) {
   $(id).querySelector('span').textContent = label;
 }
 
-function showTheirs() {
-  const picture = theirs.cam || theirs.screen;
-  $('cover').hidden = picture && stage === 'Connected';
-  $('theirs').textContent = stage !== 'Connected' ? '' : [theirs.screen && 'Sharing their screen', !theirs.mic && 'Muted'].filter(Boolean).join(' · ');
+function createTile(name) {
+  const make = (tag, className, parent) => { const e = document.createElement(tag); e.className = className; parent?.append(e); return e; };
+  const tile = make('div', 'tile');
+  tile.setAttribute('role', 'listitem');
+  tile.tabIndex = 0;
+  const video = make('video', '', tile);
+  video.autoplay = video.playsInline = true;
+  video.srcObject = new MediaStream();
+  const cover = make('div', 'cover', tile);
+  const initial = make('div', 'initial', cover);
+  initial.setAttribute('aria-hidden', 'true');
+  initial.textContent = ([...name][0] ?? '?').toUpperCase();
+  const state = make('div', 'state', cover);
+  const label = make('div', 'label', tile);
+  $('grid').append(tile);
+  return { tile, video, cover, state, label };
 }
 
-function createConnection() {
-  // No servers: both devices are on the same network, so nothing about a call leaves it.
-  pc = new RTCPeerConnection({ iceServers: [] });
-  channel = pc.createDataChannel('state', { negotiated: true, id: 0 });
-  channel.onopen = refresh;
-  channel.onmessage = e => {
+function showPeer(peer) {
+  const { theirs, view } = peer;
+  const connected = peer.stage === 'Connected';
+  view.cover.hidden = connected && (theirs.cam || theirs.screen);
+  view.state.textContent = peer.stage === 'Ringing' ? 'Ringing…' : !connected ? 'Connecting…' : peer.pc?.connectionState === 'disconnected' ? 'Reconnecting…' : '';
+  view.label.textContent = [peer.name, connected && theirs.screen && 'sharing their screen', connected && !theirs.mic && 'muted'].filter(Boolean).join(' · ');
+}
+
+function layOut() {
+  // A shared screen takes over by itself, unless this person chose who to watch.
+  const sharing = [...peers.values()].find(p => p.theirs.screen);
+  if (!pinnedByHand) pinned = sharing?.id ?? null;
+  if (!peers.has(pinned) || peers.size < 2) { pinned = null; pinnedByHand = false; }
+  $('grid').classList.toggle('pinned', !!pinned);
+  for (const peer of peers.values()) peer.view.tile.classList.toggle('pin', peer.id === pinned);
+  $('grid').style.setProperty('--columns', Math.ceil(Math.sqrt(peers.size)) || 1);
+}
+
+function choose(peer) {
+  const again = pinned === peer.id;
+  pinned = again ? null : peer.id;
+  // Choosing nobody while a screen is shared has to last too.
+  pinnedByHand = !again || peer.theirs.screen;
+  layOut();
+}
+
+function addPeer({ id, name }) {
+  const peer = { id, name, stage: 'Ringing', view: createTile(name), theirs: { cam: false, mic: true, screen: false }, pc: null, channel: null, sending: Promise.resolve() };
+  peer.view.tile.onclick = () => choose(peer);
+  peer.view.tile.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(peer); } };
+  if (speakers) peer.view.video.setSinkId(speakers).catch(() => {});
+  peers.set(id, peer);
+  return peer;
+}
+
+function removePeer(peer) {
+  peers.delete(peer.id);
+  peer.pc?.close();
+  peer.view.video.srcObject = null;
+  peer.view.tile.remove();
+}
+
+// Roomie's list of who is in the call is the truth. This makes the window match it.
+function update(members) {
+  const before = peers.size;
+  const wanted = new Set(members.map(m => m.id));
+  for (const peer of [...peers.values()]) if (!wanted.has(peer.id)) removePeer(peer);
+  for (const member of members) {
+    const peer = peers.get(member.id) ?? addPeer(member);
+    const started = peer.stage === 'Ringing' && member.stage !== 'Ringing';
+    peer.stage = member.stage;
+    if (started && member.offers) guard(peer, offer(peer));
+    showPeer(peer);
+  }
+  layOut();
+  if (peers.size !== before) refresh();
+}
+
+function createConnection(peer) {
+  // No servers: everyone is on the same network, so nothing about a call leaves it.
+  const pc = peer.pc = new RTCPeerConnection({ iceServers: [] });
+  peer.channel = pc.createDataChannel('state', { negotiated: true, id: 0 });
+  peer.channel.onopen = () => sendTo(peer);
+  peer.channel.onmessage = e => {
     let state;
     try { state = JSON.parse(e.data); } catch { return; }
     if (!state || typeof state !== 'object') return;
-    for (const key of ['cam', 'mic', 'screen']) theirs[key] = state[key] === true;
-    showTheirs();
+    for (const key of ['cam', 'mic', 'screen']) peer.theirs[key] = state[key] === true;
+    showPeer(peer);
+    layOut();
   };
-  pc.ontrack = e => remoteStream.addTrack(e.track);
+  pc.ontrack = e => peer.view.video.srcObject?.addTrack(e.track);
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') {
       connectedAt ||= Date.now();
-      post({ type: 'connected' });
+      post({ type: 'connected', peer: peer.id });
+      // Everyone's share of the network just changed.
+      refresh();
     } else if (pc.connectionState === 'failed') {
-      post({ type: 'failed', detail: `ice ${pc.iceConnectionState}` });
+      post({ type: 'failed', peer: peer.id, detail: `ice ${pc.iceConnectionState}` });
     }
+    showPeer(peer);
     showStatus();
   };
 }
 
-async function raiseQuality() {
-  const video = sender('video');
-  const parameters = video?.getParameters();
-  if (parameters?.encodings?.length) {
-    parameters.encodings[0].maxBitrate = MAX_VIDEO_BITRATE;
-    await video.setParameters(parameters);
-  }
-}
+// Someone who left and came back is a new entry with the same ID, so the old one's leftovers must not reach it.
+const isGone = peer => peers.get(peer.id) !== peer;
 
 // Sends every address at once instead of one by one. On a local network finding them takes no time.
-async function sendDescription(description) {
+async function sendDescription(peer, description) {
+  const pc = peer.pc;
   await pc.setLocalDescription(description);
   if (pc.iceGatheringState !== 'complete') {
     await new Promise(done => {
@@ -136,72 +228,80 @@ async function sendDescription(description) {
       setTimeout(done, 3000);
     });
   }
-  post({ type: 'signal', kind: pc.localDescription.type, sdp: pc.localDescription.sdp });
+  if (isGone(peer)) return;
+  post({ type: 'signal', peer: peer.id, kind: pc.localDescription.type, sdp: pc.localDescription.sdp });
 }
 
-async function offer() {
+async function offer(peer) {
   await mediaReady;
-  createConnection();
-  pc.addTransceiver('audio', { direction: 'sendrecv' });
-  pc.addTransceiver('video', { direction: 'sendrecv' });
-  await refresh();
-  await sendDescription(await pc.createOffer());
+  if (isGone(peer)) return;
+  createConnection(peer);
+  peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
+  peer.pc.addTransceiver('video', { direction: 'sendrecv' });
+  await sendTo(peer);
+  await sendDescription(peer, await peer.pc.createOffer());
 }
 
-async function receive(kind, sdp) {
+async function receive(peer, kind, sdp) {
   if (kind === 'offer') {
     await mediaReady;
-    createConnection();
-    await pc.setRemoteDescription({ type: 'offer', sdp });
-    for (const t of pc.getTransceivers()) t.direction = 'sendrecv';
-    await refresh();
-    await sendDescription(await pc.createAnswer());
+    if (isGone(peer)) return;
+    createConnection(peer);
+    await peer.pc.setRemoteDescription({ type: 'offer', sdp });
+    for (const t of peer.pc.getTransceivers()) t.direction = 'sendrecv';
+    await sendTo(peer);
+    await sendDescription(peer, await peer.pc.createAnswer());
   } else {
-    await pc.setRemoteDescription({ type: 'answer', sdp });
+    await peer.pc.setRemoteDescription({ type: 'answer', sdp });
   }
-  await raiseQuality();
 }
 
-const guard = promise => promise.catch(e => post({ type: 'failed', detail: `${e.name}: ${e.message}`.slice(0, 300) }));
+// Someone leaving part-way through closes their connection, which isn't a failure.
+const guard = (peer, promise) => promise.catch(e => {
+  if (!isGone(peer)) post({ type: 'failed', peer: peer.id, detail: `${e.name}: ${e.message}`.slice(0, 300) });
+});
 
 function showStatus(text) {
   if (stage === 'Ended') { $('status').textContent = text ?? $('status').textContent; return; }
   if (stage === 'Ringing') { $('status').textContent = 'Calling…'; return; }
   if (!connectedAt) { $('status').textContent = 'Connecting…'; return; }
-  if (pc.connectionState === 'disconnected') { $('status').textContent = 'Reconnecting…'; return; }
   const s = Math.floor((Date.now() - connectedAt) / 1000);
   const two = n => String(n).padStart(2, '0');
-  $('status').textContent = (s >= 3600 ? `${Math.floor(s / 3600)}:` : '') + `${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+  const others = [...peers.values()].filter(p => p.stage === 'Connected').length;
+  $('status').textContent = (s >= 3600 ? `${Math.floor(s / 3600)}:` : '') + `${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` + (others > 1 ? ` · ${others + 1} people` : '');
 }
 setInterval(showStatus, 1000);
 
 function stopAll() {
   for (const track of [micTrack, camTrack, screenTrack]) track?.stop();
   micTrack = camTrack = screenTrack = null;
-  pc?.close();
+  for (const peer of peers.values()) { peer.pc?.close(); peer.view.cover.hidden = false; peer.view.state.textContent = ''; }
   $('local').hidden = true;
-  $('devices').hidden = true;
-  for (const id of ['mic', 'cam', 'share', 'settings', 'full']) $(id).disabled = true;
+  $('devices').hidden = $('people').hidden = true;
+  for (const id of ['mic', 'cam', 'share', 'add', 'settings', 'full']) $(id).disabled = true;
   $('end').querySelector('span').textContent = 'Close';
 }
 
 window.chrome.webview.addEventListener('message', ({ data }) => {
   if (data.type === 'start') {
-    caller = data.caller;
-    $('name').textContent = data.name;
-    $('initial').textContent = ([...data.name][0] ?? '?').toUpperCase();
     mediaReady = openMedia(data.video);
-  } else if (data.type === 'stage') {
-    const before = stage;
+  } else if (data.type === 'call') {
     stage = data.stage;
-    if (stage === 'Connecting' && before !== stage && caller) guard(offer());
-    if (stage === 'Ended') stopAll();
-    else refresh();
-    showTheirs();
+    if (stage === 'Ended') {
+      stopAll();
+    } else {
+      update(data.members);
+      press('share', !!screenTrack, screenTrack ? 'Stop sharing' : 'Share screen');
+      $('share').disabled = stage !== 'Connected';
+    }
+    if (data.notice) note(data.notice);
     showStatus(data.text);
     document.body.classList.remove('idle');
   } else if (data.type === 'signal') {
-    guard(receive(data.kind, data.sdp));
+    const peer = peers.get(data.peer);
+    if (peer) guard(peer, receive(peer, data.kind, data.sdp));
+  } else if (data.type === 'people') {
+    showPeople(data.people, data.room);
   }
 });
 
@@ -233,22 +333,52 @@ $('share').onclick = async () => {
 
 async function listDevices() {
   const all = await navigator.mediaDevices.enumerateDevices();
-  const using = { micList: micTrack?.getSettings().deviceId, camList: camTrack?.getSettings().deviceId, outList: $('remote').sinkId };
+  const using = { micList: micTrack?.getSettings().deviceId, camList: camTrack?.getSettings().deviceId, outList: speakers || 'default' };
   for (const [id, kind] of [['micList', 'audioinput'], ['camList', 'videoinput'], ['outList', 'audiooutput']]) {
     const found = all.filter(d => d.kind === kind && d.deviceId);
     $(id).replaceChildren(...(found.length ? found.map(d => new Option(d.label || 'Unnamed', d.deviceId, false, d.deviceId === using[id])) : [new Option('None found', '')]));
     $(id).disabled = !found.length;
   }
 }
+
+// One panel at a time, because they open in the same place.
+function openPanel(id) {
+  for (const [panel, button] of [['devices', 'settings'], ['people', 'add']]) {
+    $(panel).hidden = panel !== id;
+    $(button).setAttribute('aria-expanded', panel === id);
+  }
+}
 $('settings').onclick = async () => {
-  const open = $('devices').hidden;
-  if (open) await listDevices();
-  $('devices').hidden = !open;
-  $('settings').setAttribute('aria-expanded', open);
+  if (!$('devices').hidden) { openPanel(null); return; }
+  await listDevices();
+  openPanel('devices');
 };
+
+$('add').onclick = () => { if ($('people').hidden) post({ type: 'people' }); else openPanel(null); };
+
+function showPeople(people, room) {
+  const text = message => Object.assign(document.createElement('p'), { textContent: message });
+  const rows = people.map(({ id, name }) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const label = Object.assign(document.createElement('span'), { textContent: name });
+    const button = Object.assign(document.createElement('button'), { textContent: 'Call' });
+    button.setAttribute('aria-label', `Call ${name}`);
+    button.onclick = () => { post({ type: 'add', peer: id }); openPanel(null); };
+    row.append(label, button);
+    return row;
+  });
+  $('people').replaceChildren(...(!room ? [text('This call is full.')] : rows.length ? rows : [text('Nobody else can be called now. They must be paired with this computer and online.')]));
+  openPanel('people');
+}
 $('micList').onchange = async e => { try { await openMic(e.target.value); refresh(); } catch (x) { note(explain('microphone', x)); } };
 $('camList').onchange = async e => { if (!camTrack) return; try { await openCam(e.target.value); refresh(); } catch (x) { note(explain('camera', x)); } };
-$('outList').onchange = async e => { try { await $('remote').setSinkId(e.target.value); } catch { note("Those speakers couldn't be used."); } };
+$('outList').onchange = async e => {
+  try {
+    await Promise.all([...peers.values()].map(p => p.view.video.setSinkId(e.target.value)));
+    speakers = e.target.value;
+  } catch { note("Those speakers couldn't be used."); }
+};
 navigator.mediaDevices.addEventListener('devicechange', () => { if (!$('devices').hidden) listDevices(); });
 
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -259,7 +389,7 @@ function wake() {
   document.body.classList.remove('idle');
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if ($('cover').hidden && $('devices').hidden && !document.activeElement?.matches(':focus-visible')) document.body.classList.add('idle');
+    if ([...peers.values()].some(p => p.view.cover.hidden) && $('devices').hidden && $('people').hidden && !document.activeElement?.matches(':focus-visible')) document.body.classList.add('idle');
   }, NEAR_IDLE_MS);
 }
 for (const type of ['mousemove', 'mousedown', 'keydown', 'focusin']) document.addEventListener(type, wake);

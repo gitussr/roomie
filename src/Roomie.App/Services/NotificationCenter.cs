@@ -7,6 +7,7 @@ using Roomie.Core.Messaging;
 using Roomie.Core.Sounds;
 using Roomie.Core.Trust;
 using Roomie.Infrastructure.Storage;
+using Roomie.Network.Calls;
 using Roomie.Network.Files;
 using Roomie.Network.Groups;
 using Roomie.Network.Messaging;
@@ -20,6 +21,7 @@ public sealed class NotificationCenter
     /// <summary>A burst of messages from one device gives one notification, because Windows would queue them all.</summary>
     private static readonly TimeSpan QuietPeriod = TimeSpan.FromSeconds(5);
 
+    private const string UnknownGroup = "a group";
     private const string PairingSoundKey = "pairing request";
 
     private readonly MessagingService _messaging;
@@ -195,8 +197,15 @@ public sealed class NotificationCenter
         }, null);
     }
 
-    public void ShowMissedCall(Guid peerId) =>
-        Show($"Missed call from {NameOf(peerId)}", "Open the chat to call back.", new NotificationTarget(peerId));
+    public void ShowMissedCall(CallInfo call)
+    {
+        if (call.InviterId is { } inviter)
+        {
+            var isKnownGroup = call.GroupId is { } id && GroupName(id) != UnknownGroup;
+            var where = isKnownGroup ? $" in {GroupName(call.GroupId!)}" : string.Empty;
+            Show($"Missed call from {NameOf(inviter)}{where}", "Open the chat to call back.", isKnownGroup ? new NotificationTarget(GroupId: call.GroupId) : new NotificationTarget(inviter));
+        }
+    }
 
     private void Show(string title, string body, NotificationTarget? target)
     {
@@ -224,11 +233,11 @@ public sealed class NotificationCenter
     {
         try
         {
-            return _groups.GetGroup(groupId)?.State.Name ?? "a group";
+            return _groups.GetGroup(groupId)?.State.Name ?? UnknownGroup;
         }
         catch (MessageStoreException)
         {
-            return "a group";
+            return UnknownGroup;
         }
     }
 

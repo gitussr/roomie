@@ -1,11 +1,14 @@
 using System.Windows.Threading;
 using Microsoft.Extensions.Logging;
 using Roomie.App.Views;
+using Roomie.Core.Calls;
 using Roomie.Core.Identity;
+using Roomie.Core.Messaging;
 using Roomie.Core.Sounds;
 using Roomie.Core.Trust;
 using Roomie.Infrastructure.Storage;
 using Roomie.Network.Calls;
+using Roomie.Network.Groups;
 
 namespace Roomie.App.Services;
 
@@ -15,6 +18,7 @@ public sealed class CallCenter
     private static readonly TimeSpan RingInterval = TimeSpan.FromSeconds(2.5);
 
     private readonly CallService _calls;
+    private readonly GroupService _groups;
     private readonly ITrustStore _trust;
     private readonly AvatarCatalog _avatars;
     private readonly ActivityWatcher _activity;
@@ -23,11 +27,13 @@ public sealed class CallCenter
     private readonly ILogger<CallCenter> _logger;
     private readonly DispatcherTimer _ring;
     private IncomingCallWindow? _prompt;
+    private Guid? _promptCallId;
     private CallWindow? _window;
 
-    public CallCenter(CallService calls, ITrustStore trust, AvatarCatalog avatars, ActivityWatcher activity, SoundService sounds, AppPaths paths, ILogger<CallCenter> logger)
+    public CallCenter(CallService calls, GroupService groups, ITrustStore trust, AvatarCatalog avatars, ActivityWatcher activity, SoundService sounds, AppPaths paths, ILogger<CallCenter> logger)
     {
         _calls = calls;
+        _groups = groups;
         _trust = trust;
         _avatars = avatars;
         _activity = activity;
@@ -49,7 +55,7 @@ public sealed class CallCenter
     }
 
     /// <summary>Someone called and nobody answered. Raised on the UI thread.</summary>
-    public event EventHandler<Guid>? Missed;
+    public event EventHandler<CallInfo>? Missed;
 
     /// <summary>Roomie is exiting.</summary>
     public void Close()
@@ -65,17 +71,28 @@ public sealed class CallCenter
 
     private void OnChanged(CallInfo call)
     {
+        if (call.IsActive && _calls.Current?.CallId != call.CallId)
+        {
+            // Already replaced by another call.
+            return;
+        }
+
         _activity.IsInCall = call.Stage is CallStage.Connecting or CallStage.Connected;
         if (call is { IsIncoming: true, Stage: CallStage.Ringing })
         {
-            Prompt(call);
+            // Raised again when others in a group call join or leave, which needn't start the ringing over.
+            if (_promptCallId != call.CallId)
+            {
+                Prompt(call);
+            }
+
             return;
         }
 
         ClosePrompt();
         if (call.IsMissed)
         {
-            Missed?.Invoke(this, call.PeerId);
+            Missed?.Invoke(this, call);
         }
 
         if (_window?.CallId == call.CallId)
@@ -86,7 +103,7 @@ public sealed class CallCenter
         {
             // Also replaces a window still saying how the last call ended.
             _window?.Close();
-            var window = new CallWindow(_calls, call, NameOf(call.PeerId), _paths.WebView, _logger);
+            var window = new CallWindow(_calls, call, TitleOf(call), FindPeople, _paths.WebView, _logger);
             window.Closed += (_, _) =>
             {
                 if (_window == window)
@@ -102,8 +119,10 @@ public sealed class CallCenter
     private void Prompt(CallInfo call)
     {
         ClosePrompt();
-        var name = NameOf(call.PeerId);
-        var prompt = new IncomingCallWindow(name, _avatars.For(call.PeerId, name), call.Video);
+        var inviter = call.InviterId!.Value;
+        var name = NameOf(inviter);
+        var others = call.Members.Where(m => m.Id != inviter).Select(m => m.Name).Concat(call.Unreachable).ToList();
+        var prompt = new IncomingCallWindow(name, _avatars.For(inviter, name), call.Video, GroupNameOf(call), others);
         prompt.Answered += (_, video) =>
         {
             if (CallWindow.FindProblem() is { } problem)
@@ -113,10 +132,11 @@ public sealed class CallCenter
                 return;
             }
 
-            _calls.Accept(call.CallId, video);
+            _calls.Answer(call.CallId, video);
         };
         prompt.Declined += (_, _) => _calls.HangUp(call.CallId);
         _prompt = prompt;
+        _promptCallId = call.CallId;
         prompt.Show();
         _sounds.Play(SoundEffect.IncomingCall);
         _ring.Start();
@@ -127,7 +147,35 @@ public sealed class CallCenter
         _ring.Stop();
         var prompt = _prompt;
         _prompt = null;
+        _promptCallId = null;
         prompt?.Dismiss();
+    }
+
+    /// <summary>Paired devices that could be called into the current call.</summary>
+    private List<CallPerson> FindPeople()
+    {
+        var inCall = _calls.Current?.Members.Select(m => m.Id).ToHashSet() ?? [];
+        return _trust.TrustedPeers
+            .Where(p => !inCall.Contains(p.DeviceId) && _calls.CanCall(p.DeviceId))
+            .OrderBy(p => p.Username, StringComparer.CurrentCultureIgnoreCase)
+            .Select(p => new CallPerson(p.DeviceId, p.Username))
+            .ToList();
+    }
+
+    private string TitleOf(CallInfo call) =>
+        GroupNameOf(call) ?? (call.Members.Count > 0 ? string.Join(", ", call.Members.Select(m => m.Name)) : "Call");
+
+    /// <summary>From this device's own copy of the group, so a caller can't make up a name.</summary>
+    private string? GroupNameOf(CallInfo call)
+    {
+        try
+        {
+            return call.GroupId is { } groupId ? _groups.GetGroup(groupId)?.State.Name : null;
+        }
+        catch (MessageStoreException)
+        {
+            return null;
+        }
     }
 
     private string NameOf(Guid peerId) => _trust.FindTrusted(peerId)?.Username ?? DeviceIdFormat.ToDisplayId(peerId);

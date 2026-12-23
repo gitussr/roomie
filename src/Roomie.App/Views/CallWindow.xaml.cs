@@ -31,7 +31,7 @@ public partial class CallWindow : Window
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly CallService _calls;
-    private readonly string _peerName;
+    private readonly Func<IReadOnlyList<CallPerson>> _findPeople;
     private readonly string _dataFolder;
     private readonly ILogger _logger;
     private readonly List<string> _waiting = [];
@@ -39,17 +39,28 @@ public partial class CallWindow : Window
     private bool _isReady;
     private bool _isClosed;
 
-    public CallWindow(CallService calls, CallInfo call, string peerName, string dataFolder, ILogger logger)
+    /// <param name="calls">Where what happens in the window goes.</param>
+    /// <param name="call">The call as it is now.</param>
+    /// <param name="title">Who or which group the call is with.</param>
+    /// <param name="findPeople">Who could be added to the call now.</param>
+    /// <param name="dataFolder">For the browser's own files.</param>
+    /// <param name="logger">Records what the page reports.</param>
+    public CallWindow(CallService calls, CallInfo call, string title, Func<IReadOnlyList<CallPerson>> findPeople, string dataFolder, ILogger logger)
     {
         InitializeComponent();
         _calls = calls;
         _call = call;
-        _peerName = peerName;
+        _findPeople = findPeople;
         _dataFolder = dataFolder;
         _logger = logger;
-        Title = $"{peerName} - Roomie call";
-        Post(new { type = "start", caller = !call.IsIncoming, video = call.Video, name = peerName });
-        Post(new { type = "stage", stage = call.Stage.ToString() });
+        Title = $"{title} - Roomie call";
+        Post(new { type = "start", video = call.Video });
+        PostCall();
+        if (call.Unreachable.Count > 0)
+        {
+            Post(new { type = "call", stage = call.Stage.ToString(), members = MembersOf(call), notice = $"You can't see or hear {string.Join(", ", call.Unreachable)}. You need to be paired with them, and both online." });
+        }
+
         Loaded += async (_, _) => await StartBrowserAsync();
     }
 
@@ -72,7 +83,7 @@ public partial class CallWindow : Window
     public void Update(CallInfo call)
     {
         _call = call;
-        Post(new { type = "stage", stage = call.Stage.ToString(), text = call.EndText });
+        PostCall();
         if (!call.IsActive)
         {
             var timer = new DispatcherTimer { Interval = EndMessageTime };
@@ -88,7 +99,7 @@ public partial class CallWindow : Window
         }
     }
 
-    public void ReceiveSignal(CallSignal signal) => Post(new { type = "signal", kind = signal.Kind, sdp = signal.Sdp });
+    public void ReceiveSignal(CallSignal signal) => Post(new { type = "signal", peer = signal.PeerId, kind = signal.Kind, sdp = signal.Sdp });
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -204,18 +215,24 @@ public partial class CallWindow : Window
 
                 _waiting.Clear();
                 break;
-            case "signal" when message is { Kind: { } kind, Sdp: { } sdp } && CallProtocol.IsSignal(kind, sdp):
-                _calls.SendSignal(CallId, kind, sdp);
+            case "signal" when message is { Peer: { } peer, Kind: { } kind, Sdp: { } sdp }:
+                _calls.SendSignal(CallId, peer, kind, sdp);
                 break;
-            case "connected":
-                _calls.MarkConnected(CallId);
+            case "connected" when message.Peer is { } peer:
+                _calls.MarkConnected(CallId, peer);
                 break;
-            case "failed":
+            case "failed" when message.Peer is { } peer:
                 LogMediaFailed(_logger, CallId, message.Detail ?? string.Empty);
-                _calls.Fail(CallId, "The call couldn't get through. A firewall may be blocking it.");
+                _calls.FailMember(CallId, peer);
                 break;
             case "problem":
                 LogMediaFailed(_logger, CallId, message.Detail ?? string.Empty);
+                break;
+            case "people":
+                Post(new { type = "people", people = _findPeople(), room = _call.Members.Count < CallProtocol.MaxPeople - 1 });
+                break;
+            case "add" when message.Peer is { } peer:
+                _calls.Add(CallId, [peer]);
                 break;
             case "hangup":
                 if (_call.IsActive)
@@ -230,6 +247,12 @@ public partial class CallWindow : Window
                 break;
         }
     }
+
+    private void PostCall() =>
+        Post(new { type = "call", stage = _call.Stage.ToString(), members = MembersOf(_call), notice = _call.Notice, text = _call.EndText });
+
+    private static List<PageMember> MembersOf(CallInfo call) =>
+        call.Members.Select(m => new PageMember(m.Id, m.Name, m.Stage.ToString(), m.Offers)).ToList();
 
     private void Post(object message)
     {
@@ -262,5 +285,7 @@ public partial class CallWindow : Window
     [LoggerMessage(Level = LogLevel.Information, Message = "Call {CallId}: sound or picture problem: {Detail}")]
     private static partial void LogMediaFailed(ILogger logger, Guid callId, string detail);
 
-    private sealed record PageMessage(string? Type, string? Kind, string? Sdp, string? Detail);
+    private sealed record PageMember(Guid Id, string Name, string Stage, bool Offers);
+
+    private sealed record PageMessage(string? Type, Guid? Peer, string? Kind, string? Sdp, string? Detail);
 }

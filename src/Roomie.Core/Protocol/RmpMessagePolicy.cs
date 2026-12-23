@@ -23,7 +23,9 @@ public static class RmpCapabilities
     public const string GroupEnd = "group-end";
     public const string DeviceName = "device-name";
     public const string Presence = "presence";
-    public const string Calls = "calls";
+
+    // The "-2" is because calls with several people changed how anyone joins. 0.17.0 had the first version.
+    public const string Calls = "calls-2";
 }
 
 /// <summary>What was agreed for one session: the intersection of what both sides advertised in <c>HELLO</c>.</summary>
@@ -117,8 +119,9 @@ public static class RmpMessagePolicy
         new(RmpMessageTypes.ProfileName, Small, RequiredCapability: RmpCapabilities.DeviceName, Validate: ProfileProtocol.CheckName),
         new(RmpMessageTypes.Presence, Small, RequiredCapability: RmpCapabilities.Presence, Validate: PresenceProtocol.Check),
 
-        new(RmpMessageTypes.CallInvite, Small, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckInvite),
-        new(RmpMessageTypes.CallAccept, Small, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckAccept),
+        new(RmpMessageTypes.CallInvite, 4 * Small, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckInvite),
+        new(RmpMessageTypes.CallJoin, Small, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckJoin),
+        new(RmpMessageTypes.CallAdd, 4 * Small, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckAdd),
         new(RmpMessageTypes.CallSignal, Frame, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckSignal),
         new(RmpMessageTypes.CallEnd, Small, RequiredCapability: RmpCapabilities.Calls, Validate: CallProtocol.CheckEnd),
     }.ToDictionary(spec => spec.Type, StringComparer.Ordinal);

@@ -613,9 +613,10 @@ Define message types centrally rather than scattering string literals throughout
 | File      | `FILE_ACK`           | Confirm verification           |
 | Profile   | `PRESENCE`           | Available, away or busy (§15)  |
 | Call      | `CALL_INVITE`        | Ring a paired device (§16)     |
-| Call      | `CALL_ACCEPT`        | Answer                         |
+| Call      | `CALL_JOIN`          | The sender is in the call      |
+| Call      | `CALL_ADD`           | The sender is ringing others   |
 | Call      | `CALL_SIGNAL`        | One side's media description   |
-| Call      | `CALL_END`           | Decline, cancel or hang up     |
+| Call      | `CALL_END`           | Decline, cancel or leave       |
 | System    | `ERROR`              | Report protocol error          |
 | System    | `GOODBYE`            | Graceful disconnection (reason: `SHUTDOWN`, `DUPLICATE_SESSION`, `PEER_BLOCKED`) |
 
@@ -1290,15 +1291,19 @@ Rules that aren't obvious from the screens:
 
 ## 16. Voice and video calls as implemented
 
-Calls are between two paired devices, one at a time. Both need the `calls` capability (0.17.0).
+A call has up to 8 people, and a device is in one call at a time. Everyone needs the `calls-2` capability (0.18.0). 0.17.0 had calls between two with other messages, and can't be called.
 
-- **Who does what.** Roomie carries only the agreement, over the trusted session: `CALL_INVITE` (`callId`, `video`), `CALL_ACCEPT` (`callId`), `CALL_SIGNAL` (`callId`, `kind`: `offer` or `answer`, `sdp`) and `CALL_END` (`callId`, `reason`: `hung-up`, `declined`, `canceled`, `busy`, `no-answer` or `failed`). Sound and picture go straight between the two PCs by WebRTC, in WebView2, the browser engine that comes with Edge. It brings echo cancellation, hardware video, quality that adapts to the network, and encryption, which Roomie would otherwise need its own media libraries for.
+- **There is no host.** Every two people in the call have their own connection, so whoever started it can leave and the rest carry on. Each device keeps its own list of who is in the call. The cost is that each person sends their picture once to everyone else, which is why there is a limit.
+- **Who does what.** Roomie carries only the agreement, over the trusted sessions: `CALL_INVITE` (`callId`, `video`, `isOngoing`, `people`, `groupId`), `CALL_JOIN` (`callId`), `CALL_ADD` (`callId`, `people`), `CALL_SIGNAL` (`callId`, `kind`: `offer` or `answer`, `sdp`) and `CALL_END` (`callId`, `reason`: `hung-up`, `declined`, `canceled`, `busy`, `no-answer` or `failed`). Sound and picture go straight between the PCs by WebRTC, in WebView2, the browser engine that comes with Edge. It brings echo cancellation, hardware video, quality that adapts to the network, and encryption, which Roomie would otherwise need its own media libraries for.
+- **Joining.** Whoever answers sends `CALL_JOIN` to everyone listed. A device in the call that gets one replies with its own, so it doesn't matter who was first. Once both of a pair know, the one with the smaller device ID makes the offer.
+- **Only paired devices connect.** Two people in a call who aren't paired with each other can't see or hear one another, and are told so by name. Nobody relays for them.
 - **Encryption.** WebRTC always encrypts media (DTLS-SRTP). Each description contains the fingerprint of the key used, and it arrives over a session that is already tied to the paired device, so nobody on the network can put themselves in the middle of a call.
 - **Nothing leaves the network.** No STUN or TURN server is configured, so only the PCs' own addresses are tried. Media uses UDP on ports Windows picks. Both sides send first, which normally lets the replies through Windows Firewall without a rule. A network that keeps PCs apart, such as guest Wi-Fi, stops calls as it stops everything else.
-- **Order.** The caller's microphone and camera start while it rings, but no connection exists and nothing is sent until the call is answered. The other side's start only after answering. The caller then sends one offer and gets one answer, each with all its addresses. More than one of either is ignored.
-- **Ending.** An unanswered call stops after 45 seconds, and one that is answered but doesn't connect after another 45. Losing the Roomie session ends the call. When two people call each other at once, both keep the call from the smaller device ID and it's answered by itself. A message about a call counts only on the session the call started on. One address can ring 10 times in 5 minutes.
+- **Order.** The caller's microphone and camera start while it rings, but no connection exists and nothing is sent to anyone until they answer. The others' start only after answering. Each pair exchanges one offer and one answer, each with all its addresses. More than one of either is ignored.
+- **Ending.** Someone who doesn't answer within 45 seconds is dropped, and so is a pair that doesn't connect within another 45. Losing the Roomie session to someone drops them. The call ends when nobody else is left. A message about a call counts only from someone on the list, on the session they were reached on. One address can ring 10 times in 5 minutes.
+- **Calling at once.** Two calls to the same group, or two people calling each other, become one: a call already going on wins, then the one from the smaller device ID. Calling a group that's already talking joins it. That happens without asking, so the group is believed only if the caller is a member by this device's own copy of it.
 - **The page is locked in.** It is served from inside the app under an address that doesn't exist, can't navigate, open windows or download, and has a content security policy. It may use the camera and microphone, and nothing else. What the other device sends is shown as text, never as markup.
-- **During a call** muting, the camera and screen sharing replace what is being sent without a new agreement. A small data channel tells the other side which are on. Someone in a call shows as Busy.
+- **During a call** muting, the camera and screen sharing replace what is being sent without a new agreement. With more than two others, the camera picture is sent smaller, and all pictures share 16 Mbps. A shared screen stays full size. A small data channel tells the other side which are on. Someone in a call shows as Busy.
 - **Without a camera or microphone** the call still works with whatever there is, and says what's missing.
 
-**Not yet:** group calls, recording, call history, and sharing a computer's sound with its screen.
+**Not yet:** joining a call from its chat without ringing, recording, call history, and sharing a computer's sound with its screen.
