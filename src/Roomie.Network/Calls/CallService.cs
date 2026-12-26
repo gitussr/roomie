@@ -320,15 +320,25 @@ public sealed partial class CallService : IDisposable
             if (isRival && isOurs)
             {
                 // Both called at once, or this call is already going on. The call that's going on wins, then the one from
-                // the smaller device ID. This person wants to talk, so there's nothing to answer.
+                // the smaller device ID. This person wants to talk, so there's nothing to answer, unless it would let
+                // someone they didn't call hear them.
                 if (!invite.IsOngoing && ConnectionManager.CompareIds(inviter, Self) > 0)
                 {
                     return;
                 }
 
-                joinAtOnce = true;
-                video = current.Video;
-                Drop(current, CallEndReasons.Canceled);
+                joinAtOnce = invite.People.All(p => p.Id == Self || current.Find(p.Id) is not null || FindSession(p.Id) is null
+                    || (isSameGroup && _options.IsGroupMember(groupId!, p.Id)));
+                if (joinAtOnce)
+                {
+                    video = current.Video;
+                    Drop(current, CallEndReasons.Canceled);
+                }
+                else
+                {
+                    // Its window has to close, and the microphone with it, while this person decides.
+                    Finish(current, "They're calling you", CallEndReasons.Canceled);
+                }
             }
             else if (isRival && !current.IsIn)
             {
@@ -558,7 +568,12 @@ public sealed partial class CallService : IDisposable
             var name = NameOf(person.Id, person.Name);
             if (FindSession(person.Id) is not { } session)
             {
-                call.Unreachable[person.Id] = name;
+                // Anyone in the call can name people, so the list needs a limit of its own.
+                if (call.Unreachable.Count < CallProtocol.MaxPeople)
+                {
+                    call.Unreachable[person.Id] = name;
+                }
+
                 continue;
             }
 

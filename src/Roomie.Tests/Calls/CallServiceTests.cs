@@ -306,6 +306,56 @@ public sealed class CallServiceTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("group")]
+    public async Task CallingAtOnce_AsksFirst_IfSomeoneThisPersonDidntCallIsThere(string? groupId)
+    {
+        await using var bob = await StartAsync("Bob");
+        await using var carol = await StartAsync("Carol");
+        await using var alice = await StartAsync("Alice", options: new CallOptions { IsGroupMember = (_, id) => id == bob.Id });
+        await ConnectAsync(alice, bob, carol);
+        alice.Calls.Start([bob.Id], groupId, video: true);
+        var own = alice.Calls.Current!.CallId;
+        await StageAsync(bob, CallStage.Ringing);
+
+        // Bob answers Alice's call with one of his own that has Carol in it. Alice's microphone mustn't open to Carol by itself.
+        var id = Guid.NewGuid();
+        Assert.True(bob.Connections.TryGetSession(alice.Id, out var session));
+        await session.SendAsync(RmpMessageTypes.CallInvite, SessionPayloads.ToElement(new CallInvitePayload(
+            id, true, true, [new CallPerson(bob.Id, "Bob"), new CallPerson(alice.Id, "Alice"), new CallPerson(carol.Id, "Carol")], groupId)));
+
+        await WaitUntil(() => alice.Calls.Current!.CallId == id);
+        Assert.True(alice.Calls.Current is { IsIncoming: true, Stage: CallStage.Ringing });
+
+        // The window of the call it replaced has to hear that it ended, or it would stay open with the microphone on.
+        await WaitUntil(() => alice.Seen.Any(c => c.CallId == own && c.Stage == CallStage.Ended));
+    }
+
+    [Fact]
+    public async Task PeopleWhoCantBeReached_AreLimited()
+    {
+        await using var alice = await StartAsync("Alice");
+        await using var bob = await StartAsync("Bob");
+        await ConnectAsync(alice, bob);
+        alice.Calls.Start([bob.Id], null, video: true);
+        var id = (await StageAsync(bob, CallStage.Ringing)).CallId;
+        bob.Calls.Answer(id, video: true);
+        await LinkedAsync(alice, bob);
+
+        Assert.True(bob.Connections.TryGetSession(alice.Id, out var session));
+        for (var i = 0; i < 5; i++)
+        {
+            var strangers = Enumerable.Range(0, CallProtocol.MaxPeople).Select(_ => new CallPerson(Guid.NewGuid(), "Stranger")).ToList();
+            await session.SendAsync(RmpMessageTypes.CallAdd, SessionPayloads.ToElement(new CallAddPayload(id, strangers)));
+        }
+
+        // Handled in order, so once this shows, so have the others.
+        bob.Calls.HangUp(id);
+        await StageAsync(alice, CallStage.Ended);
+        Assert.Equal(CallProtocol.MaxPeople, alice.Calls.Current!.Unreachable.Count);
+    }
+
     [Fact]
     public async Task CancelingAtOnce_NeverLeavesAnyoneRinging()
     {

@@ -1,4 +1,4 @@
-# Roomie security review (Phase 11, version 0.14.0, with later changes noted)
+# Roomie security review (Phase 11, version 0.14.0, with calls reviewed in 0.18.1)
 
 Scope: Roomie used inside one office, on about 7 PCs, not released publicly. This is a code review by the same AI assistant that wrote the code, plus tests. It is **not** the independent review that architecture.md §10 asks for before a production release. That requirement was set aside for office use on 2026-11-04, and it should be done before Roomie goes beyond the office.
 
@@ -16,7 +16,7 @@ Roomie doesn't claim OWASP ASVS compliance. ASVS is written for web apps and API
 | A paired device that misbehaves | Send anything allowed | Size and format limits, safe file names, explicit file acceptance, and no remote choice of paths |
 | A former group member | Claim to still be a member | Owner-signed membership with version checks |
 
-**Since 0.17.0, not covered by the review below:** voice and video calls. Media is handled by WebView2 and reaches it from paired devices only, and the camera and microphone start only when the user calls or answers. See architecture.md §16.
+**Voice and video calls** came in 0.17.0 and were reviewed in 0.18.1, below. Media is handled by WebView2, whose own code is out of scope, and reaches it from paired devices only. See architecture.md §16.
 
 **Out of scope:** malware running as the same Windows user, which can read the database and use the keys as Roomie does; someone with physical access to an unlocked PC; flooding the network itself.
 
@@ -37,8 +37,19 @@ Fixes 2 to 6, and the file types in fix 8, have tests that failed before the fix
 
 Fix 1 is tested on the certificate check itself, where the old setting contacts the address and the new one doesn't. A full handshake can't show it on one PC, because the side presenting the certificate triggers the same fetch. Fix 7 is a change to one screen with no automated test, and hasn't been seen working with a real spoofed packet. The earlier mark in fix 8 is covered only by the existing tests that a received file ends up marked.
 
+## Found and fixed in 0.18.1: calls
+
+| # | Severity | Problem | Fix |
+| - | -------- | ------- | --- |
+| 9 | Medium | When two people called each other at once, the calls merged without asking. A paired device could answer a call with one of its own that had other people in it, and the caller's microphone, and camera if on, opened to paired people they never called | Calls merge without asking only if everyone in the other one was called by this person too, or is in the same group. Otherwise this person's own call ends and they are asked |
+| 10 | Low | The prompt for an incoming call didn't change when more people were added while it rang, so someone could answer without knowing who would hear them | The prompt keeps up |
+| 11 | Low | Someone in a call could name any number of made-up people, and the list of those who can't be reached grew without limit | At most 8 are kept |
+
+Fixes 9 and 11 have tests that failed before the fix and pass after it. Fix 10 is a change to one window with no automated test. None of the three has been tried between real PCs.
+
 ## Reviewed, nothing found
 
+- **Calls:** every message needs a paired session and counts only from someone in the call, on the session they were reached on. Nothing about sound or picture is sent before answering, and the encryption keys are tied to that session. Forgetting or blocking a device ends the call with it. The page can't navigate, open windows or download, and shows what others send as text.
 - **Pairing:** commitments, transcript, signatures, code derivation, approval needed on both sides, and approval only after the code is shown.
 - **TLS:** mutual authentication, allowed versions and suites, strict certificate format, and pin checks before any session exists.
 - **Framing:** lengths checked before allocating, strict JSON, and the sender checked against TLS.
@@ -58,6 +69,8 @@ Fix 1 is tested on the certificate check itself, where the old setting contacts 
 - **Discovery can make Roomie dial a chosen LAN address and port,** though only within its own subnets, and only with a TLS handshake.
 - **The database and received files aren't encrypted by Roomie.** Windows account protection and BitLocker apply.
 - **The self-signed package certificate** must be trusted on each PC, and its private key is on the PC that builds. It is trusted only for installing packages, not as a root.
+- **A paired device can make a call look for addresses it chose.** The description it sends lists where to connect, and Roomie doesn't check that these are on the local network. So a misbehaving paired device could make this PC send small connection checks elsewhere, including the internet. No sound or picture goes there, because that needs the right key.
+- **Anyone in a call can add others,** and those paired with this PC connect without asking. They show in the window straight away.
 - **A paired device can flood** with messages or offers up to the size limits. Pairing is treated as trust.
 
 ## ASVS questions considered

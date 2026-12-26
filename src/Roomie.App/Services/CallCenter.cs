@@ -80,10 +80,15 @@ public sealed class CallCenter
         _activity.IsInCall = call.Stage is CallStage.Connecting or CallStage.Connected;
         if (call is { IsIncoming: true, Stage: CallStage.Ringing })
         {
-            // Raised again when others in a group call join or leave, which needn't start the ringing over.
+            // Raised again when others in a group call join or leave, which needn't start the ringing over. Who would
+            // hear this person has to stay right, though.
             if (_promptCallId != call.CallId)
             {
                 Prompt(call);
+            }
+            else
+            {
+                _prompt?.ShowOthers(OthersIn(call));
             }
 
             return;
@@ -121,8 +126,7 @@ public sealed class CallCenter
         ClosePrompt();
         var inviter = call.InviterId!.Value;
         var name = NameOf(inviter);
-        var others = call.Members.Where(m => m.Id != inviter).Select(m => m.Name).Concat(call.Unreachable).ToList();
-        var prompt = new IncomingCallWindow(name, _avatars.For(inviter, name), call.Video, GroupNameOf(call), others);
+        var prompt = new IncomingCallWindow(name, _avatars.For(inviter, name), call.Video, GroupNameOf(call), OthersIn(call));
         prompt.Answered += (_, video) =>
         {
             if (CallWindow.FindProblem() is { } problem)
@@ -141,6 +145,9 @@ public sealed class CallCenter
         _sounds.Play(SoundEffect.IncomingCall);
         _ring.Start();
     }
+
+    private static List<string> OthersIn(CallInfo call) =>
+        call.Members.Where(m => m.Id != call.InviterId).Select(m => m.Name).Concat(call.Unreachable).ToList();
 
     private void ClosePrompt()
     {
