@@ -2,6 +2,21 @@
 
 Roomie is a peer-to-peer LAN messenger for Windows. It needs no server, internet connection or cloud account. Built with C#, .NET 10 and WPF.
 
+## Features
+
+- **Chat** with paired devices, one to one or in groups. Messages are saved, show *Delivered* and *Read*, and wait for a device that's offline.
+- **Voice and video calls** with up to 8 people, with screen sharing.
+- **File transfer** up to 100 GB per file. An interrupted transfer continues from where it stopped, and every file is checked when it arrives.
+- **Away and Busy** status, profile pictures, emoji and clickable web links.
+- **Encrypted connections.** Devices pair by comparing a six-digit code, and nothing goes through a server.
+- **Windows notifications and sounds**, light, dark and high-contrast themes, and an icon in the notification area.
+
+## Download
+
+Get Roomie from the [latest release](https://github.com/gitussr/roomie/releases/latest). To install it, download the `.msix`, `Roomie.cer`, `install-roomie.ps1` and `Install.Roomie.cmd` into one folder, then double-click `Install.Roomie.cmd`. The portable zip runs without installing.
+
+The latest release is 0.15.4. This page describes 0.18.1, so Away and Busy (0.16.0) and calls (0.17.0 and later) aren't in that download yet. To get them now, [build Roomie yourself](#build-and-run).
+
 ## Status
 
 - **Phase 0 (foundation), done.** A WPF app on the .NET Generic Host with dependency injection, MVVM (CommunityToolkit.Mvvm), rolling file logs and the local data layout.
@@ -19,6 +34,8 @@ Roomie is a peer-to-peer LAN messenger for Windows. It needs no server, internet
 - **First-run welcome and emoji (0.12.0).** A new install walks you through naming the computer and pairing with another, and any step can be skipped. Someone updating with a paired device doesn't see it, and **Settings** > **About** can show it again. The **😀** button by the message box adds an emoji where the cursor is. Windows 10's `Win`+`.` panel works there too. Emoji are ordinary text, so older versions of Roomie receive them as usual.
 - **Sounds and small animations (0.13.1).** Most Windows PCs can't vibrate, so these give Roomie its feel instead. Short, soft sounds announce a message in a conversation you aren't looking at, a file offered, a transfer finished or failed, and a pairing request. **Settings** > **Notifications** turns them off and can play a test sound, and they stay silent during Focus Assist and full-screen games or presentations. A message you send rises into place, an unread count pops, buttons respond to being pressed, a finished transfer shows a tick, and the drop area fades in. All the animations are off when animations are off in Windows.
 - **Phase 11 (security, network testing and installer), 0.18.1, built and waiting for your test.** 0.18.1 adds a security review of calls, which found and fixed three problems. 0.15.2 keeps the notification icon from holding up the window, which took over a minute to open on one PC. 0.15.1 shows only the status under a name in a chat. 0.15.0 lets a group's owner delete it and a member leave it, and sends a device's new name to its paired devices. It also logs each step of startup, because on one PC the window never appeared after installing 0.14.0 and the cause is still unknown. It updates the message database, so an older Roomie can't open that data afterwards. A security review found and fixed eight problems, none of them in pairing or encryption: see [`docs/security-review.md`](docs/security-review.md). Roomie now follows the Windows high-contrast setting, and screen readers get sensible names for list rows. It also comes as an installable MSIX package, alongside the portable zip, which adds its own firewall rules and keeps your existing messages and pairings.
+- **Web links in messages (0.15.3), done.** Addresses starting with `http://`, `https://` or `www.` can be clicked in a chat, and opened or copied from a right-click menu. Addresses that contain a user name or are over 2048 characters stay plain text, and lookalike host names are shown in their `xn--` form.
+- **Taskbar logo (0.15.4), done.** The installed app shows its full red logo on the taskbar, instead of a small one on a square of the Windows accent colour.
 - **Away and Busy (0.16.0), done.** Paired devices see whether someone is online, away or busy, on the dot in **Chats** and under the name in an open chat. Away is automatic after 5 minutes without the keyboard or mouse, or when the computer is locked. Choose your own picture at the bottom left to set **Busy** or **Available**. Busy lasts until you change it or exit Roomie, and doesn't silence anything on your computer. Each status has its own shape as well as its own colour. Details are in architecture.md §15.
 
 - **Voice and video calls (0.17.0), with several people since 0.18.0, done.** Open a chat with a paired device or a group and choose the camera or phone button at the top. Everyone who can be reached rings, and can answer with video, with voice only, or decline. Up to 8 people can be in a call. During it you can add people, mute, turn the camera on or off, share your screen, choose the microphone, camera and speakers, and go full screen. Click someone to make them large, and again to go back. Whoever started the call can leave without ending it. Calls are encrypted, go straight between the PCs and never use the internet. People see and hear each other only if their PCs are paired with each other. Everyone needs 0.18.0, and the Microsoft Edge WebView2 Runtime, which most Windows 10 and 11 PCs already have. Details are in architecture.md §16.
