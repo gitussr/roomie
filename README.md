@@ -15,7 +15,7 @@ Roomie is a peer-to-peer LAN messenger for Windows. It needs no server, internet
 
 Get Roomie from the [latest release](https://github.com/gitussr/roomie/releases/latest). To install it, download the `.msix`, `Roomie.cer`, `install-roomie.ps1` and `Install.Roomie.cmd` into one folder, then double-click `Install.Roomie.cmd`. The portable zip runs without installing.
 
-The latest release is 0.15.4. This page describes 0.18.1, so Away and Busy (0.16.0) and calls (0.17.0 and later) aren't in that download yet. To get them now, [build Roomie yourself](#build-and-run).
+The latest release is 0.18.1. Everyone in a call needs 0.18.0 or later. The three call security fixes in 0.18.1 haven't been tested between real PCs yet.
 
 ## Status
 
